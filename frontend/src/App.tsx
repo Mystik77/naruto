@@ -30,7 +30,7 @@ export function App() {
           <h2>Jutsus</h2>
           <JutsuList />
 
-          <h2>Log</h2>
+          <h2>Log test workflow</h2>
           <EventLog />
         </aside>
       </main>

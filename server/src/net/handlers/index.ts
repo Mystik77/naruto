@@ -1,11 +1,19 @@
 // One file per client → server event. To add an event: define it in
 // shared/src/protocol/events.ts, write a register function here, and add it to the list.
 import { registerCastRequest } from "./castRequest";
+import { registerLeaveBattle } from "./leaveBattle";
 import { registerSelectCharacter } from "./selectCharacter";
 import { registerSignLocked } from "./signLocked";
+import { registerStartBattle } from "./startBattle";
 import type { HandlerContext } from "./types";
 
-const handlers = [registerSelectCharacter, registerSignLocked, registerCastRequest];
+const handlers = [
+  registerSelectCharacter,
+  registerSignLocked,
+  registerCastRequest,
+  registerStartBattle,
+  registerLeaveBattle,
+];
 
 export function registerHandlers(ctx: HandlerContext): void {
   for (const register of handlers) register(ctx);

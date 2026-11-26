@@ -278,3 +278,255 @@ main {
 .log .bad {
   color: var(--bad);
 }
+
+/* ---- Screens -------------------------------------------------------------- */
+
+.title-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button {
+  background: #2c2521;
+  color: var(--text);
+  border: 1px solid #3d332d;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+main.screen {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.screen-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.screen-title {
+  margin: 0;
+  font-size: 1.4rem;
+  text-transform: none;
+  color: var(--text);
+}
+
+.screen-subtitle,
+.hint {
+  color: var(--muted);
+  margin: 0;
+}
+
+/* Menu */
+main.menu {
+  align-items: center;
+  text-align: center;
+  padding-top: 12vh;
+}
+main.menu .screen-title {
+  font-size: 2.4rem;
+  color: var(--accent);
+}
+
+.menu-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.menu-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 220px;
+  padding: 16px 20px;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.menu-button small {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.menu-button.primary {
+  border-color: var(--accent);
+  background: #3a2b20;
+}
+
+/* Story map */
+.chapter h3 {
+  margin: 8px 0;
+}
+
+.stage-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.stage-card {
+  background: var(--panel);
+  border: 1px solid #2c2521;
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stage-card p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+  flex: 1;
+}
+.stage-card.locked {
+  opacity: 0.55;
+}
+.stage-card.cleared {
+  border-color: var(--ok);
+}
+
+.stage-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.stage-status {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.stage-status.cleared {
+  color: var(--ok);
+}
+.stage-status.open {
+  color: var(--accent);
+}
+
+.stage-opponent {
+  color: var(--accent);
+}
+
+/* Dialogue */
+main.dialogue {
+  justify-content: flex-end;
+  min-height: calc(100vh - 80px);
+  padding-bottom: 48px;
+}
+
+.dialogue-stage {
+  color: var(--muted);
+  margin: 0;
+}
+
+.dialogue-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  padding: 20px 24px;
+  background: var(--panel);
+  border: 1px solid #3d332d;
+  border-radius: 10px;
+  width: 100%;
+}
+
+.dialogue-speaker {
+  font-weight: 700;
+  color: var(--accent);
+}
+.dialogue-text {
+  font-size: 1.15rem;
+  line-height: 1.5;
+}
+.dialogue-hint {
+  align-self: flex-end;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.link-button {
+  align-self: flex-end;
+  background: none;
+  border: none;
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+/* Battle */
+main.battle .battle-top {
+  grid-column: 1 / -1;
+}
+
+.opponent strong {
+  font-size: 1.1rem;
+}
+
+.dev-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px dashed #3d332d;
+  margin-top: 12px;
+}
+.dev-tools h2 {
+  width: 100%;
+}
+
+/* Result */
+main.result {
+  align-items: center;
+  text-align: center;
+  padding-top: 12vh;
+}
+
+.result-title {
+  font-size: 3rem;
+  margin: 0;
+  text-transform: none;
+}
+.result-title.won {
+  color: var(--ok);
+}
+.result-title.lost {
+  color: var(--bad);
+}
+
+.reward {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.opponent-signs li {
+  background: var(--bad);
+}
+
+.characters button.locked {
+  opacity: 0.5;
+}

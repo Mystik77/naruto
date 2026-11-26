@@ -1,0 +1,101 @@
+import { CHARACTER_BY_ID, type Character } from "@naruto/shared";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createGameStore, type GameStoreApi } from "../store/gameStore";
+import { isPlayScreen } from "../store/screens";
+import { createStoryCommands, type StoryCommands } from "./storyCommands";
+import { afterBattle, afterDialogue, enterStage } from "./storyFlow";
+
+describe("storyFlow", () => {
+  it("enterStage opens the before-dialogue", () => {
+    expect(enterStage("ch1-1")).toEqual({ name: "dialogue", stageId: "ch1-1", phase: "before" });
+    expect(enterStage("nope")).toEqual({ name: "storyMap" });
+  });
+
+  it("afterDialogue: before → battle, after → victory", () => {
+    expect(afterDialogue("ch1-1", "before")).toEqual({ name: "battle", stageId: "ch1-1" });
+    expect(afterDialogue("ch1-1", "after")).toEqual({ name: "result", stageId: "ch1-1", won: true });
+  });
+
+  it("afterBattle: a win plays the after-dialogue, a loss goes straight to the result", () => {
+    expect(afterBattle("ch1-1", true)).toEqual({ name: "dialogue", stageId: "ch1-1", phase: "after" });
+    expect(afterBattle("ch1-1", false)).toEqual({ name: "result", stageId: "ch1-1", won: false });
+  });
+
+  it("only the dojo and battle are play screens", () => {
+    expect(isPlayScreen({ name: "dojo" })).toBe(true);
+    expect(isPlayScreen({ name: "battle", stageId: "ch1-1" })).toBe(true);
+    expect(isPlayScreen({ name: "menu" })).toBe(false);
+    expect(isPlayScreen({ name: "dialogue", stageId: "ch1-1", phase: "before" })).toBe(false);
+  });
+});
+
+describe("story commands", () => {
+  let store: GameStoreApi;
+  let story: StoryCommands;
+  const screen = () => store.getState().screen;
+
+  beforeEach(() => {
+    store = createGameStore();
+    story = createStoryCommands(store);
+  });
+
+  it("starts on the menu and navigates between top-level screens", () => {
+    expect(screen()).toEqual({ name: "menu" });
+    story.openStoryMap();
+    expect(screen()).toEqual({ name: "storyMap" });
+    story.openDojo();
+    expect(screen()).toEqual({ name: "dojo" });
+    story.openMenu();
+    expect(screen()).toEqual({ name: "menu" });
+  });
+
+  it("won't start a stage without a character", () => {
+    expect(story.startStage("ch1-1")).toBe(false);
+    expect(screen()).toEqual({ name: "menu" });
+  });
+
+  it("won't start a locked stage", () => {
+    store.getState().setCharacter(CHARACTER_BY_ID.get("naruto") as Character);
+    expect(story.startStage("ch1-2")).toBe(false);
+  });
+
+  it("plays a full stage: dialogue → battle → win → dialogue → result, and saves the clear", () => {
+    store.getState().setCharacter(CHARACTER_BY_ID.get("naruto") as Character);
+    expect(story.startStage("ch1-1")).toBe(true);
+    expect(screen()).toMatchObject({ name: "dialogue", phase: "before" });
+
+    story.finishDialogue();
+    expect(screen()).toEqual({ name: "battle", stageId: "ch1-1" });
+
+    story.finishBattle(true);
+    expect(store.getState().clearedStages).toEqual(["ch1-1"]);
+    expect(screen()).toMatchObject({ name: "dialogue", phase: "after" });
+
+    story.finishDialogue();
+    expect(screen()).toEqual({ name: "result", stageId: "ch1-1", won: true });
+
+    expect(story.startStage("ch1-2")).toBe(true); // now unlocked
+  });
+
+  it("a loss doesn't clear the stage", () => {
+    store.getState().setCharacter(CHARACTER_BY_ID.get("naruto") as Character);
+    story.startStage("ch1-1");
+    story.finishDialogue();
+    story.finishBattle(false);
+    expect(store.getState().clearedStages).toEqual([]);
+    expect(screen()).toEqual({ name: "result", stageId: "ch1-1", won: false });
+  });
+
+  it("finishDialogue / finishBattle do nothing on the wrong screen", () => {
+    story.finishDialogue();
+    story.finishBattle(true);
+    expect(screen()).toEqual({ name: "menu" });
+    expect(store.getState().clearedStages).toEqual([]);
+  });
+
+  it("clearing a stage twice doesn't duplicate it", () => {
+    store.getState().clearStage("ch1-1");
+    store.getState().clearStage("ch1-1");
+    expect(store.getState().clearedStages).toEqual(["ch1-1"]);
+  });
+});

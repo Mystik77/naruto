@@ -1,5 +1,6 @@
 import {
   CHARACTER_BY_ID,
+  STAGES,
   JUTSU_BY_ID,
   SEQUENCE_TIMEOUT_MS,
   type Character,
@@ -26,6 +27,8 @@ beforeEach(() => {
     },
   } as unknown as Emitter;
   commands = createCommands(store, socket);
+  // Most tests need any character: pretend the whole story is cleared.
+  store.getState().setClearedStages(STAGES.map((st) => st.id));
 });
 
 const events = () => emitted.map((e) => e.event);
@@ -95,5 +98,22 @@ describe("makeSign", () => {
     commands.makeSign("rat", 1000);
     commands.makeSign("ox", 1000 + SEQUENCE_TIMEOUT_MS + 1);
     expect(store.getState().sequence).toEqual(["ox"]);
+  });
+});
+
+describe("character unlocks", () => {
+  it("refuses locked characters", () => {
+    store.getState().setClearedStages([]);
+    emitted = [];
+    commands.selectCharacter(character("kakashi"));
+    expect(store.getState().character).toBeNull();
+    expect(emitted).toEqual([]);
+    expect(store.getState().log[0]).toMatchObject({ kind: "bad" });
+  });
+
+  it("the starter is always available", () => {
+    store.getState().setClearedStages([]);
+    commands.selectCharacter(character("genin"));
+    expect(store.getState().character?.id).toBe("genin");
   });
 });

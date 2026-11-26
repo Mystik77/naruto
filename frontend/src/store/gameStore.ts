@@ -3,7 +3,10 @@
 import type { Character, PlayerSnapshot, Sign } from "@naruto/shared";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { isSequenceExpired } from "../game/sequence";
+import { isSequenceExpired, nextSequence } from "../game/sequence";
+import type { Screen } from "./screens";
+
+export type { Screen } from "./screens";
 
 export type LogKind = "ok" | "bad" | "info";
 
@@ -32,6 +35,14 @@ export interface GameState {
   log: readonly LogEntry[];
   camera: CameraStatus;
   cameraError: string | null;
+  screen: Screen;
+  /** Story stage ids the player has cleared (saved in the browser). */
+  clearedStages: readonly string[];
+  /** Story battle: the computer opponent's HP/chakra (null until the server starts the battle). */
+  opponent: PlayerSnapshot | null;
+  /** Story battle: signs the opponent is weaving right now. */
+  opponentSequence: readonly Sign[];
+  opponentLastSignAt: number;
 }
 
 export interface GameActions {
@@ -45,6 +56,14 @@ export interface GameActions {
   expireSequence(now: number): void;
   addLog(text: string, kind?: LogKind): void;
   setCamera(status: CameraStatus, error?: string): void;
+  navigate(screen: Screen): void;
+  setClearedStages(stageIds: readonly string[]): void;
+  /** Marks a stage cleared (no-op if it already is). */
+  clearStage(stageId: string): void;
+  /** A story battle started (or ended, with null): reset opponent state. */
+  setOpponent(opponent: PlayerSnapshot | null): void;
+  addOpponentSign(sign: Sign, now: number): void;
+  clearOpponentSequence(): void;
 }
 
 export type GameStore = GameState & GameActions;
@@ -64,6 +83,11 @@ export function createGameStore(): GameStoreApi {
     log: [],
     camera: "starting",
     cameraError: null,
+    screen: { name: "menu" },
+    clearedStages: [],
+    opponent: null,
+    opponentSequence: [],
+    opponentLastSignAt: 0,
 
     setOnline: (online) => set({ online }),
     setIdentity: (playerId, serverId) => set({ playerId, serverId }),
@@ -71,12 +95,30 @@ export function createGameStore(): GameStoreApi {
     setSnapshot: (snapshot) => set({ snapshot }),
     setSequence: (sequence, lastSignAt) => set({ sequence, lastSignAt }),
     expireSequence: (now) => {
-      const { sequence, lastSignAt } = get();
+      const { sequence, lastSignAt, opponentSequence, opponentLastSignAt } = get();
       if (sequence.length && isSequenceExpired(lastSignAt, now)) set({ sequence: [] });
+      if (opponentSequence.length && isSequenceExpired(opponentLastSignAt, now)) set({ opponentSequence: [] });
     },
     addLog: (text, kind = "info") =>
       set((s) => ({ log: [{ id: nextLogId++, text, kind }, ...s.log].slice(0, MAX_LOG_ENTRIES) })),
     setCamera: (camera, error) => set({ camera, cameraError: error ?? null }),
+    navigate: (screen) => set({ screen }),
+    setClearedStages: (clearedStages) => set({ clearedStages }),
+    clearStage: (stageId) => {
+      if (!get().clearedStages.includes(stageId)) set((s) => ({ clearedStages: [...s.clearedStages, stageId] }));
+    },
+    setOpponent: (opponent) =>
+      set((s) => ({
+        opponent,
+        // a new battle (or none) starts with an empty trail
+        opponentSequence: opponent === null || s.opponent === null ? [] : s.opponentSequence,
+      })),
+    addOpponentSign: (sign, now) =>
+      set((s) => ({
+        opponentSequence: nextSequence(s.opponentSequence, s.opponentLastSignAt, sign, now),
+        opponentLastSignAt: now,
+      })),
+    clearOpponentSequence: () => set({ opponentSequence: [] }),
   }));
 }
 

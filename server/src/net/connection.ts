@@ -1,13 +1,16 @@
-import type { Room } from "../rooms/Room";
+import { Player } from "../game/Player";
+import type { Member, Room } from "../rooms/Room";
 import { registerHandlers } from "./handlers";
 import type { GameSocket } from "./types";
 
-/** Runs once per new socket: join the room, greet, send initial state, wire handlers. */
-export function handleConnection(socket: GameSocket, room: Room, serverId: string): void {
-  const member = room.join(socket);
-  socket.on("disconnect", () => room.leave(socket.id));
+/** Runs once per new socket: create the member, put them in the lobby, greet, sync, wire handlers. */
+export function handleConnection(socket: GameSocket, lobby: Room, serverId: string): Member {
+  const member: Member = { socket, player: new Player(socket.id), lastSent: "", room: lobby };
+  lobby.add(member);
+  socket.on("disconnect", () => member.room.remove(member));
 
   socket.emit("welcome", { playerId: member.player.id, serverId });
-  room.sync(member, true);
-  registerHandlers({ member, room });
+  lobby.sync(member, true);
+  registerHandlers({ member, lobby });
+  return member;
 }

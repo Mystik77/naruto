@@ -1,6 +1,6 @@
 import { CHARACTER_BY_ID, JUTSU_BY_ID, type Character, type Jutsu, type PlayerSnapshot } from "@naruto/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fakeIo, fakeSocket } from "../test/fakes";
+import { fakeIo, fakeMember } from "../test/fakes";
 import { DojoRoom } from "./DojoRoom";
 
 const jutsu = (id: string) => JUTSU_BY_ID.get(id) as Jutsu;
@@ -9,10 +9,8 @@ const character = (id: string) => CHARACTER_BY_ID.get(id) as Character;
 function setup() {
   const { io, broadcasts } = fakeIo();
   const room = new DojoRoom(io, 250);
-  const a = fakeSocket("a");
-  const b = fakeSocket("b");
-  const ma = room.join(a.socket);
-  const mb = room.join(b.socket);
+  const { member: ma, client: a } = fakeMember(room, "a");
+  const { member: mb, client: b } = fakeMember(room, "b");
   return { room, broadcasts, a, b, ma, mb };
 }
 
@@ -21,13 +19,25 @@ afterEach(() => {
 });
 
 describe("DojoRoom", () => {
-  it("joins sockets to the dojo room and tracks members", () => {
-    const { room, a, b } = setup();
+  it("adds sockets to the dojo room and tracks members", () => {
+    const { room, a, b, ma } = setup();
     expect(a.rooms).toEqual(["dojo"]);
     expect(b.rooms).toEqual(["dojo"]);
     expect(room.size).toBe(2);
-    room.leave("a");
+    room.remove(ma);
     expect(room.size).toBe(1);
+    expect(a.rooms).toEqual([]);
+  });
+
+  it("applies counters and guards per target", () => {
+    const { room, b, ma, mb } = setup();
+    ma.player.selectCharacter("kakashi", 0);
+    mb.player.selectCharacter("kakashi", 0);
+    // b used wind last (Wind Blade) → a's fire counters it (×1.5)
+    for (const [i, s] of jutsu("wind_blade").signs.entries()) mb.player.addSign(s, i * 100);
+    mb.player.cast("wind_blade", 400);
+    room.onCast(ma, { ok: true, jutsu: jutsu("fireball") }, 500);
+    expect(b.sent("damaged")[0]).toMatchObject({ damage: 60, counter: true, guarded: false });
   });
 
   it("onCast broadcasts to the room and damages every other member", () => {
@@ -45,7 +55,15 @@ describe("DojoRoom", () => {
       },
     ]);
     expect(b.sent("damaged")).toEqual([
-      { byPlayerId: "a", jutsuId: "fireball", damage: 40, hp: character("naruto").maxHp - 40, knockedOut: false },
+      {
+        byPlayerId: "a",
+        jutsuId: "fireball",
+        damage: 40,
+        hp: character("naruto").maxHp - 40,
+        knockedOut: false,
+        counter: false,
+        guarded: false,
+      },
     ]);
     expect(b.sent("stateSync")).toHaveLength(1); // forced sync after the hit
     expect(a.sent("damaged")).toEqual([]); // the caster is not hit

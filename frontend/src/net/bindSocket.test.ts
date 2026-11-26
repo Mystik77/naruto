@@ -8,6 +8,8 @@ type Handler = (payload?: unknown) => void;
 let store: GameStoreApi;
 let handlers: Map<string, Handler>;
 let emitted: { event: string; payload: unknown }[];
+let battlesEnded: boolean[];
+let clock: number;
 
 /** Simulate the server sending an event. */
 const serverSends = (event: string, payload?: unknown) => handlers.get(event)?.(payload);
@@ -25,7 +27,9 @@ beforeEach(() => {
       emitted.push({ event, payload });
     },
   } as unknown as BindableSocket;
-  bindSocket(socket, store);
+  battlesEnded = [];
+  clock = 1000;
+  bindSocket(socket, store, { onBattleEnded: (won) => battlesEnded.push(won), now: () => clock });
 });
 
 describe("bindSocket", () => {
@@ -69,11 +73,83 @@ describe("bindSocket", () => {
         .log.map((e) => [e.kind, e.text])
         .reverse(),
     ).toEqual([
-      ["ok", "You cast Bunshin no Jutsu (Clone Jutsu) — 0 power"],
-      ["ok", "Someone cast Katon: Hi no Arashi (Firestorm) (fusion: Fireball Jutsu + Wind Blade) — 90 power"],
+      ["ok", "You cast Bunshin no Jutsu (Clone Jutsu) — 0 damage"],
+      ["ok", "Someone cast Katon: Hi no Arashi (Firestorm) (fusion: Fireball Jutsu + Wind Blade) — 90 damage"],
       ["bad", "Fireball Jutsu failed: on cooldown"],
       ["bad", "rat rejected: too fast"],
       ["bad", "Hit by Chidori: -60 HP — knocked out!"],
     ]);
+  });
+});
+
+describe("bindSocket: story battles", () => {
+  const snap = (hp: number) => ({
+    characterId: "sasuke",
+    hp,
+    maxHp: 100,
+    chakra: 100,
+    maxChakra: 100,
+    knockedOut: false,
+  });
+
+  beforeEach(() => {
+    store.getState().navigate({ name: "battle", stageId: "ch1-4" });
+  });
+
+  it("battleStarted sets the opponent and announces the fight", () => {
+    serverSends("battleStarted", { stageId: "ch1-4", opponent: snap(100) });
+    expect(store.getState().opponent).toEqual(snap(100));
+    expect(store.getState().log[0]?.text).toBe("Fight! vs Sasuke Uchiha");
+  });
+
+  it("opponentSign builds the opponent's trail; their cast clears it and is logged by name", () => {
+    serverSends("battleStarted", { stageId: "ch1-4", opponent: snap(100) });
+    serverSends("opponentSign", { sign: "ox" });
+    clock += 300;
+    serverSends("opponentSign", { sign: "hare" });
+    expect(store.getState().opponentSequence).toEqual(["ox", "hare"]);
+
+    serverSends("castResolved", { playerId: "bot", jutsuId: "chidori", damage: 90, serverTs: 0, counter: true });
+    expect(store.getState().opponentSequence).toEqual([]);
+    expect(store.getState().log[0]).toMatchObject({
+      kind: "bad",
+      text: "Sasuke Uchiha cast Chidori (Chidori) — 90 damage (counter!)",
+    });
+  });
+
+  it("opponentState updates their HP", () => {
+    serverSends("battleStarted", { stageId: "ch1-4", opponent: snap(100) });
+    serverSends("opponentState", snap(40));
+    expect(store.getState().opponent?.hp).toBe(40);
+  });
+
+  it("battleEnded reports the result", () => {
+    serverSends("battleEnded", { stageId: "ch1-4", won: true });
+    expect(battlesEnded).toEqual([true]);
+  });
+
+  it("a reconnect during a battle restarts it", () => {
+    store.getState().setCharacter(CHARACTER_BY_ID.get("naruto") as Character);
+    serverSends("connect");
+    expect(emitted.map((e) => e.event)).toEqual(["selectCharacter", "startBattle"]);
+    expect(emitted[1]?.payload).toEqual({ stageId: "ch1-4" });
+  });
+
+  it("logs rejected battles and blocked hits", () => {
+    serverSends("battleRejected", { stageId: "ch1-4", reason: "no character selected" });
+    serverSends("damaged", {
+      byPlayerId: "bot",
+      jutsuId: "fireball",
+      damage: 16,
+      hp: 84,
+      knockedOut: false,
+      guarded: true,
+    });
+    expect(
+      store
+        .getState()
+        .log.map((e) => e.text)
+        .reverse(),
+    ).toEqual(["Couldn't start the battle: no character selected", "Hit by Fireball Jutsu: -16 HP (blocked)"]);
   });
 });

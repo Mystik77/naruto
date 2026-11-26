@@ -1,5 +1,5 @@
 // Client → server: what the player does. UI and input call these; they update the store and emit.
-import { canUseJutsu, matchJutsu, type Character, type Sign } from "@naruto/shared";
+import { canUseJutsu, isCharacterUnlocked, matchJutsu, type Character, type Sign } from "@naruto/shared";
 import type { GameSocket } from "../net/socket";
 import type { GameStoreApi } from "../store/gameStore";
 import { nextSequence } from "./sequence";
@@ -7,6 +7,7 @@ import { nextSequence } from "./sequence";
 export type Emitter = Pick<GameSocket, "emit">;
 
 export interface Commands {
+  /** Ignored (with a log line) for characters not unlocked yet. */
   selectCharacter(character: Character): void;
   /** A sign was locked in (keyboard now, webcam recognizer later). */
   makeSign(sign: Sign, now?: number): void;
@@ -17,6 +18,10 @@ export function createCommands(store: GameStoreApi, socket: Emitter): Commands {
 
   return {
     selectCharacter(character) {
+      if (!isCharacterUnlocked(character.id, new Set(s().clearedStages))) {
+        s().addLog(`${character.name} is locked — beat them in story mode first`, "bad");
+        return;
+      }
       s().setCharacter(character);
       socket.emit("selectCharacter", { characterId: character.id });
       s().addLog(`Playing as ${character.name}`);

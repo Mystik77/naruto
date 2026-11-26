@@ -9,7 +9,14 @@ export * from "./elements";
 export * from "./fusions";
 export { COMMON_JUTSUS } from "./jutsus/common";
 export { FUSED_JUTSUS } from "./jutsus/fused";
-export { CHARACTER_KITS, defineCharacter, type CharacterKit, type SignatureJutsu } from "./characters";
+export {
+  CHARACTER_KITS,
+  STARTER_CHARACTER_IDS,
+  defineCharacter,
+  type CharacterKit,
+  type SignatureJutsu,
+} from "./characters";
+export { CHAPTERS, STAGES, STAGE_BY_ID } from "./story";
 
 export const CHARACTERS: readonly Character[] = CHARACTER_KITS.map((k) => k.character);
 

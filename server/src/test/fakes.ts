@@ -1,5 +1,15 @@
 // Minimal stand-ins for Socket.IO so rooms and handlers can be tested without a network.
+import { Player } from "../game/Player";
 import type { GameServer, GameSocket } from "../net/types";
+import type { Member, Room } from "../rooms/Room";
+
+/** A member (with a fresh Player) placed into `room`. */
+export function fakeMember(room: Room, id: string): { member: Member; client: FakeSocket } {
+  const client = fakeSocket(id);
+  const member: Member = { socket: client.socket, player: new Player(id), lastSent: "", room };
+  room.add(member);
+  return { member, client };
+}
 
 type Handler = (payload: never) => void;
 
@@ -30,7 +40,11 @@ export function fakeSocket(id: string): FakeSocket {
       return true;
     },
     join(room: string) {
-      rooms.push(room);
+      if (!rooms.includes(room)) rooms.push(room);
+    },
+    leave(room: string) {
+      const i = rooms.indexOf(room);
+      if (i >= 0) rooms.splice(i, 1);
     },
   };
   return {

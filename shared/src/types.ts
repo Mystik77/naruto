@@ -24,6 +24,8 @@ export interface Jutsu {
   effect: string;
   /** Character id for signature jutsus — only that character can cast it. Set by the registry. */
   owner?: string;
+  /** Defensive jutsu: for `durationMs` after casting, incoming damage is reduced by `reduction` (0..1). */
+  guard?: { reduction: number; durationMs: number };
 }
 
 export interface Character {
@@ -42,4 +44,50 @@ export interface Fusion {
   b: Element;
   /** Fused jutsu id. */
   result: string;
+}
+
+// ---- Story mode ------------------------------------------------------------
+
+/** Who you fight in a stage: a playable character, or a non-character like a training dummy. */
+export type StageOpponent = { kind: "character"; characterId: string } | { kind: "dummy"; name: string; maxHp: number };
+
+/** Difficulty knobs for the computer opponent (used once the AI exists). */
+export interface StageAi {
+  /** Time the opponent takes per hand sign. Lower = faster. */
+  signMs: number;
+  /** 0..1 — chance of a wrong sign that breaks its sequence. */
+  mistakeChance: number;
+  /** 0..1 — how often it picks the smart move (counters, defense) over a random one. */
+  smartness: number;
+  /** A dummy never attacks. */
+  passive?: boolean;
+}
+
+export interface DialogueLine {
+  speaker: string;
+  text: string;
+}
+
+export interface StageRewards {
+  /** Character that becomes playable after clearing the stage. */
+  unlockCharacter?: string;
+}
+
+export interface Stage {
+  id: string;
+  title: string;
+  /** One line shown on the story map. */
+  description: string;
+  opponent: StageOpponent;
+  ai: StageAi;
+  dialogue: { before: readonly DialogueLine[]; after: readonly DialogueLine[] };
+  /** Stage ids that must be cleared first. */
+  requires: readonly string[];
+  rewards?: StageRewards;
+}
+
+export interface Chapter {
+  id: string;
+  title: string;
+  stages: readonly Stage[];
 }

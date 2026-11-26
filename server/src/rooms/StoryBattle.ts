@@ -1,0 +1,182 @@
+// One human vs the stage's computer opponent. Created when the client sends startBattle;
+// the human moves here from the lobby and goes back when the battle ends or they retreat.
+import { BOT_PLAYER_ID, CHARACTER_BY_ID, type Character, type Stage } from "@naruto/shared";
+import { Bot, type BotEvent } from "../ai/Bot";
+import { applyHit } from "../game/applyHit";
+import { Player } from "../game/Player";
+import type { CastSuccess } from "../game/types";
+import { moveMember, syncMember, type Member, type Room } from "./Room";
+
+/** How often the opponent thinks and HP/chakra are pushed. */
+export const BATTLE_TICK_MS = 100;
+
+/** The opponent as a Character: a roster character, or a stand-in for dummies. */
+export function opponentCharacter(stage: Stage): Character {
+  const o = stage.opponent;
+  if (o.kind === "character") {
+    const c = CHARACTER_BY_ID.get(o.characterId);
+    if (c) return c;
+  }
+  const name = o.kind === "dummy" ? o.name : o.characterId;
+  const maxHp = o.kind === "dummy" ? o.maxHp : 100;
+  return { id: "dummy", name, natures: [], maxHp, hpRegenPerSec: 0, maxChakra: 0, chakraRegenPerSec: 0 };
+}
+
+export interface StoryBattleOptions {
+  now?: number;
+  rng?: () => number;
+  tickMs?: number;
+}
+
+export class StoryBattle implements Room {
+  readonly id: string;
+  readonly opponent = new Player(BOT_PLAYER_ID);
+  private readonly bot: Bot;
+  private readonly tickMs: number;
+  private human: Member | null = null;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private lastOpponentState = "";
+  private finished = false;
+
+  constructor(
+    readonly stage: Stage,
+    private readonly humanSocketId: string,
+    private readonly lobby: Room,
+    opts: StoryBattleOptions = {},
+  ) {
+    const now = opts.now ?? Date.now();
+    this.id = `battle:${humanSocketId}`;
+    this.tickMs = opts.tickMs ?? BATTLE_TICK_MS;
+    this.opponent.useCharacter(opponentCharacter(stage), now);
+    this.bot = new Bot(this.opponent, stage.ai, now, opts.rng);
+  }
+
+  get isFinished(): boolean {
+    return this.finished;
+  }
+
+  add(member: Member, now = Date.now()): void {
+    if (member.socket.id !== this.humanSocketId) return;
+    this.human = member;
+    member.player.reset(now);
+    member.lastSent = "";
+    member.socket.emit("battleStarted", { stageId: this.stage.id, opponent: this.opponent.snapshot(now) });
+    this.sync(member, true);
+  }
+
+  remove(member: Member): void {
+    if (member !== this.human) return;
+    this.human = null;
+    this.stop();
+  }
+
+  sync(member: Member, force = false): void {
+    syncMember(member, force);
+  }
+
+  /** The human cast: it hits the opponent. */
+  onCast(caster: Member, cast: CastSuccess, now = Date.now()): void {
+    if (this.finished) return;
+    const hit = applyHit(cast.jutsu, this.opponent, now);
+    caster.socket.emit("castResolved", {
+      playerId: caster.player.id,
+      jutsuId: cast.jutsu.id,
+      fusedFrom: cast.fusedFrom,
+      damage: hit.damage,
+      serverTs: now,
+      counter: hit.counter,
+      guarded: hit.guarded,
+    });
+    this.pushOpponentState(true, now);
+    this.checkEnd(now);
+  }
+
+  /** Let the opponent act, push state, and end the battle if someone is down. */
+  tick(now = Date.now()): void {
+    const human = this.human;
+    if (this.finished || !human) return;
+
+    const self = this.opponent.snapshot(now);
+    const events = this.bot.tick(now, {
+      opponentLastElement: human.player.lastElement,
+      selfHpRatio: self.maxHp > 0 ? self.hp / self.maxHp : 1,
+    });
+    for (const event of events) this.handleBotEvent(human, event, now);
+    if (this.finished) return;
+
+    syncMember(human, false, now);
+    this.pushOpponentState(false, now);
+  }
+
+  start(): void {
+    this.stop();
+    this.timer = setInterval(() => this.tick(), this.tickMs);
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
+  }
+
+  private handleBotEvent(human: Member, event: BotEvent, now: number): void {
+    if (event.type === "sign") {
+      human.socket.emit("opponentSign", { sign: event.sign });
+      return;
+    }
+    const { result } = event;
+    if (!result.ok) return; // e.g. a fumbled sequence — nothing happens
+    const hit = applyHit(result.jutsu, human.player, now);
+    human.socket.emit("castResolved", {
+      playerId: BOT_PLAYER_ID,
+      jutsuId: result.jutsu.id,
+      fusedFrom: result.fusedFrom,
+      damage: hit.damage,
+      serverTs: now,
+      counter: hit.counter,
+      guarded: hit.guarded,
+    });
+    if (hit.landed) {
+      human.socket.emit("damaged", {
+        byPlayerId: BOT_PLAYER_ID,
+        jutsuId: result.jutsu.id,
+        damage: hit.damage,
+        hp: hit.after.hp,
+        knockedOut: hit.after.knockedOut,
+        counter: hit.counter,
+        guarded: hit.guarded,
+      });
+    }
+    this.pushOpponentState(true, now);
+    syncMember(human, true, now);
+    this.checkEnd(now);
+  }
+
+  private pushOpponentState(force: boolean, now: number): void {
+    const human = this.human;
+    if (!human) return;
+    const snap = this.opponent.snapshot(now);
+    const key = JSON.stringify(snap);
+    if (!force && key === this.lastOpponentState) return;
+    this.lastOpponentState = key;
+    human.socket.emit("opponentState", snap);
+  }
+
+  private checkEnd(now: number): void {
+    const human = this.human;
+    if (this.finished || !human) return;
+    const humanDown = human.player.snapshot(now).hp <= 0;
+    const opponentDown = this.opponent.snapshot(now).hp <= 0;
+    if (opponentDown) this.finish(human, true, now);
+    else if (humanDown) this.finish(human, false, now);
+  }
+
+  /** Announce the result and send the human back to the lobby, healed. */
+  private finish(human: Member, won: boolean, now: number): void {
+    this.finished = true;
+    this.stop();
+    human.socket.emit("battleEnded", { stageId: this.stage.id, won });
+    moveMember(human, this.lobby);
+    human.player.reset(now);
+    this.lobby.sync(human, true);
+  }
+}

@@ -1,39 +1,37 @@
-import { CameraView } from "./components/CameraView";
-import { CharacterPicker } from "./components/CharacterPicker";
-import { EventLog } from "./components/EventLog";
 import { Header } from "./components/Header";
-import { JutsuList } from "./components/JutsuList";
-import { KeyLegend } from "./components/KeyLegend";
-import { SignTrail } from "./components/SignTrail";
-import { ChakraBar, HpBar } from "./components/StatBars";
+import { BattleScreen } from "./screens/BattleScreen";
+import { DialogueScreen } from "./screens/DialogueScreen";
+import { DojoScreen } from "./screens/DojoScreen";
+import { MainMenu } from "./screens/MainMenu";
+import { ResultScreen } from "./screens/ResultScreen";
+import { StoryMap } from "./screens/StoryMap";
+import { useGame, type Screen } from "./store/gameStore";
 
-/** Layout only. Each component reads its own slice of the store. */
+function CurrentScreen({ screen }: { screen: Screen }) {
+  switch (screen.name) {
+    case "menu":
+      return <MainMenu />;
+    case "dojo":
+      return <DojoScreen />;
+    case "storyMap":
+      return <StoryMap />;
+    case "dialogue":
+      // key: restart at line 1 when the stage or phase changes
+      return <DialogueScreen key={`${screen.stageId}:${screen.phase}`} stageId={screen.stageId} phase={screen.phase} />;
+    case "battle":
+      return <BattleScreen stageId={screen.stageId} />;
+    case "result":
+      return <ResultScreen stageId={screen.stageId} won={screen.won} />;
+  }
+}
+
+/** Header + the current screen. Navigation lives in the store (`screen`), changed via `story.*` commands. */
 export function App() {
+  const screen = useGame((s) => s.screen);
   return (
     <>
       <Header />
-      <main>
-        <CameraView />
-        <aside className="panel">
-          <h2>Character</h2>
-          <CharacterPicker />
-
-          <HpBar />
-          <ChakraBar />
-
-          <h2>Signs</h2>
-          <SignTrail />
-
-          <h2>Keyboard fallback</h2>
-          <KeyLegend />
-
-          <h2>Jutsus</h2>
-          <JutsuList />
-
-          <h2>Log test workflow</h2>
-          <EventLog />
-        </aside>
-      </main>
+      <CurrentScreen screen={screen} />
     </>
   );
 }

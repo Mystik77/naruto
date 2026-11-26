@@ -36,3 +36,27 @@ describe("gameStore", () => {
     expect(store.getState().cameraError).toBeNull();
   });
 });
+
+describe("gameStore: opponent", () => {
+  const snap = { characterId: "sasuke", hp: 100, maxHp: 100, chakra: 100, maxChakra: 100, knockedOut: false };
+
+  it("tracks the opponent's sign trail and expires it", () => {
+    const store = createGameStore();
+    store.getState().setOpponent(snap);
+    store.getState().addOpponentSign("ox", 1000);
+    store.getState().addOpponentSign("hare", 1200);
+    expect(store.getState().opponentSequence).toEqual(["ox", "hare"]);
+    store.getState().expireSequence(1200 + SEQUENCE_TIMEOUT_MS + 1);
+    expect(store.getState().opponentSequence).toEqual([]);
+  });
+
+  it("starting or ending a battle clears the trail; HP updates keep it", () => {
+    const store = createGameStore();
+    store.getState().setOpponent(snap);
+    store.getState().addOpponentSign("ox", 1000);
+    store.getState().setOpponent({ ...snap, hp: 50 });
+    expect(store.getState().opponentSequence).toEqual(["ox"]);
+    store.getState().setOpponent(null);
+    expect(store.getState().opponentSequence).toEqual([]);
+  });
+});

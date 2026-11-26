@@ -34,9 +34,10 @@ export const COMMON_JUTSUS: readonly Jutsu[] = [
     element: "water",
     signs: ["tiger", "snake", "rat", "horse"],
     chakraCost: 20,
-    power: 20,
-    cooldownMs: 2500,
+    power: 0,
+    cooldownMs: 4000,
     effect: "water_wall",
+    guard: { reduction: 0.6, durationMs: 2500 },
   },
   {
     id: "lightning_spear",
@@ -56,9 +57,10 @@ export const COMMON_JUTSUS: readonly Jutsu[] = [
     element: "earth",
     signs: ["tiger", "hare", "boar", "dog"],
     chakraCost: 20,
-    power: 15,
-    cooldownMs: 2500,
+    power: 0,
+    cooldownMs: 4000,
     effect: "earth_wall",
+    guard: { reduction: 0.7, durationMs: 2000 },
   },
   {
     id: "clone",
@@ -68,7 +70,9 @@ export const COMMON_JUTSUS: readonly Jutsu[] = [
     signs: ["ram", "snake", "tiger"],
     chakraCost: 10,
     power: 0,
-    cooldownMs: 1500,
+    cooldownMs: 3000,
     effect: "clone",
+    // A decoy: some attacks hit the clone instead.
+    guard: { reduction: 0.3, durationMs: 1500 },
   },
 ];

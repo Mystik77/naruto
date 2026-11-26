@@ -1,4 +1,11 @@
-import { CHARACTER_BY_ID, type Character, type PlayerSnapshot, type Sign } from "@naruto/shared";
+import {
+  CHARACTER_BY_ID,
+  type Character,
+  type DefenseState,
+  type Element,
+  type PlayerSnapshot,
+  type Sign,
+} from "@naruto/shared";
 import { checkCast, resolveFusion, type PreviousCast } from "./castJutsu";
 import { Cooldowns } from "./Cooldowns";
 import { Resources } from "./Resources";
@@ -6,7 +13,8 @@ import { SignBuffer } from "./SignBuffer";
 import type { CastResult, Result } from "./types";
 
 /**
- * Authoritative state of one player: their character plus resources, signs and cooldowns.
+ * Authoritative state of one player (human or computer): their character plus resources,
+ * signs, cooldowns, and combat state (last element used, active guard).
  * Lives in memory on the server instance hosting the player.
  */
 export class Player {
@@ -15,6 +23,8 @@ export class Player {
   private readonly signs = new SignBuffer();
   private readonly cooldowns = new Cooldowns();
   private lastCast: PreviousCast | null = null;
+  private lastElementUsed: Element | null = null;
+  private guard = { reduction: 0, until: 0 };
 
   constructor(readonly id: string) {}
 
@@ -24,6 +34,16 @@ export class Player {
 
   get hasCharacter(): boolean {
     return this.character !== null;
+  }
+
+  /** The current character (null before one is picked). */
+  get currentCharacter(): Character | null {
+    return this.character;
+  }
+
+  /** Element of the most recent successful cast (null if none since the last reset). */
+  get lastElement(): Element | null {
+    return this.lastElementUsed;
   }
 
   snapshot(now = Date.now()): PlayerSnapshot {
@@ -39,15 +59,39 @@ export class Player {
     };
   }
 
-  /** Picking a character resets HP, chakra, cooldowns and the sign buffer. */
+  /** Picking a character resets HP, chakra, cooldowns, the sign buffer and combat state. */
   selectCharacter(characterId: string, now = Date.now()): Result {
     const character = CHARACTER_BY_ID.get(characterId);
     if (!character) return { ok: false, reason: "unknown character" };
+    this.useCharacter(character, now);
+    return { ok: true };
+  }
+
+  /** Like selectCharacter, but takes any Character — e.g. a training dummy that isn't in the roster. */
+  useCharacter(character: Character, now = Date.now()): void {
     this.character = character;
     this.resources = new Resources(character, now);
     this.cooldowns.clear();
     this.resetCombo();
-    return { ok: true };
+    this.lastElementUsed = null;
+    this.guard = { reduction: 0, until: 0 };
+  }
+
+  /** Full HP/chakra and a clean slate with the same character (start/end of a battle). */
+  reset(now = Date.now()): void {
+    if (this.character) this.useCharacter(this.character, now);
+  }
+
+  isOnCooldown(jutsuId: string, now = Date.now()): boolean {
+    return this.cooldowns.isOnCooldown(jutsuId, now);
+  }
+
+  /** What an incoming hit has to get through right now. */
+  defense(now = Date.now()): DefenseState {
+    return {
+      lastElement: this.lastElementUsed,
+      guardReduction: now < this.guard.until ? this.guard.reduction : 0,
+    };
   }
 
   addSign(sign: Sign, now = Date.now()): Result {
@@ -75,10 +119,12 @@ export class Player {
     resources.spendChakra(jutsu.chakraCost);
     this.cooldowns.start(jutsu.id, jutsu.cooldownMs, now);
     this.signs.clear();
+    if (jutsu.guard) this.guard = { reduction: jutsu.guard.reduction, until: now + jutsu.guard.durationMs };
 
     const result = resolveFusion(this.lastCast, jutsu, now);
     // A fused jutsu can't chain into another fusion.
     this.lastCast = result.fusedFrom ? null : { jutsu, ts: now };
+    this.lastElementUsed = result.jutsu.element;
     return result;
   }
 

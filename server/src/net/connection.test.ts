@@ -8,8 +8,8 @@ function connect(id = "p1") {
   const { io, broadcasts } = fakeIo();
   const room = new DojoRoom(io);
   const client = fakeSocket(id);
-  handleConnection(client.socket, room, "game-test");
-  return { room, client, broadcasts };
+  const member = handleConnection(client.socket, room, "game-test");
+  return { room, client, broadcasts, member };
 }
 
 const signsOf = (id: string) => (JUTSU_BY_ID.get(id) as Jutsu).signs;
@@ -88,5 +88,73 @@ describe("handlers", () => {
     expect(client.sent("castRejected")).toEqual([]);
     expect(broadcasts.map((b) => b.event)).toEqual(["castResolved"]);
     expect(broadcasts[0]?.payload).toMatchObject({ playerId: "p1", jutsuId: "clone" });
+  });
+});
+
+describe("battle handlers", () => {
+  it("startBattle rejects unknown stages and players without a character", () => {
+    const { client } = connect();
+    client.send("startBattle", { stageId: "nope" });
+    client.send("startBattle", { stageId: "ch1-1" });
+    expect(client.sent("battleRejected")).toEqual([
+      { stageId: "nope", reason: "unknown stage" },
+      { stageId: "ch1-1", reason: "no character selected" },
+    ]);
+  });
+
+  it("startBattle moves the player into a battle; leaveBattle brings them back", () => {
+    vi.useFakeTimers();
+    const { room, client, member } = connect();
+    client.send("selectCharacter", { characterId: "naruto" });
+    client.send("startBattle", { stageId: "ch1-1" });
+    expect(client.sent("battleStarted")).toHaveLength(1);
+    expect(member.room).not.toBe(room);
+    expect(room.size).toBe(0);
+
+    client.send("leaveBattle", undefined);
+    expect(member.room).toBe(room);
+    expect(room.size).toBe(1);
+    client.send("leaveBattle", undefined); // no-op in the lobby
+    expect(member.room).toBe(room);
+  });
+
+  it("can't switch characters mid-battle", () => {
+    vi.useFakeTimers();
+    const { client, member } = connect();
+    client.send("selectCharacter", { characterId: "naruto" });
+    client.send("startBattle", { stageId: "ch1-1" });
+    client.send("selectCharacter", { characterId: "gaara" });
+    expect(member.player.characterId).toBe("naruto");
+    client.send("leaveBattle", undefined);
+  });
+
+  it("casting in a battle hits the opponent, not the dojo", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { client, broadcasts } = connect();
+    client.send("selectCharacter", { characterId: "naruto" });
+    client.send("startBattle", { stageId: "ch1-1" });
+    for (const sign of signsOf("wind_blade")) {
+      client.send("signLocked", { sign, clientTs: 0 });
+      vi.advanceTimersByTime(100);
+    }
+    client.send("castRequest", { jutsuId: "wind_blade" });
+    expect(broadcasts).toEqual([]); // nothing went to the dojo
+    expect(client.sent("castResolved")[0]).toMatchObject({ jutsuId: "wind_blade", damage: 25 });
+    expect(client.sent<PlayerSnapshot>("opponentState").at(-1)).toMatchObject({ hp: 35 });
+    client.send("leaveBattle", undefined);
+  });
+
+  it("disconnecting mid-battle stops it", () => {
+    vi.useFakeTimers();
+    const { client, member } = connect();
+    client.send("selectCharacter", { characterId: "sasuke" });
+    client.send("startBattle", { stageId: "ch1-3" });
+    const battleRoom = member.room;
+    client.send("disconnect", undefined);
+    const before = client.emitted.length;
+    vi.advanceTimersByTime(10_000);
+    expect(client.emitted.length).toBe(before);
+    expect(battleRoom).not.toBe(undefined);
   });
 });

@@ -14,3 +14,8 @@ export const FUSION_WINDOW_MS = 1500;
 
 /** After HP hits 0 the player can't act for this long, then respawns at full HP/chakra. */
 export const KO_RESPAWN_MS = 3000;
+
+// ---- Combat ----------------------------------------------------------------
+
+/** Damage multiplier when the attack's element beats the target's last-used element. */
+export const COUNTER_MULTIPLIER = 1.5;

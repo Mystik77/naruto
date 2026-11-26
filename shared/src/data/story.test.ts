@@ -1,0 +1,134 @@
+// Story data integrity — run after adding or editing chapters/stages.
+import { describe, expect, it } from "vitest";
+import {
+  CHAPTERS,
+  CHARACTERS,
+  CHARACTER_BY_ID,
+  STAGES,
+  STAGE_BY_ID,
+  STARTER_CHARACTER_IDS,
+  isCharacterUnlocked,
+  isStageUnlocked,
+  nextStage,
+  opponentMaxHp,
+  opponentName,
+  stageUnlockingCharacter,
+  unlockedCharacterIds,
+} from "../index";
+
+describe("story data", () => {
+  it("has unique stage ids", () => {
+    const ids = STAGES.map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("every requirement is a real stage that comes earlier", () => {
+    const order = new Map(STAGES.map((s, i) => [s.id, i]));
+    for (const stage of STAGES) {
+      for (const req of stage.requires) {
+        expect(STAGE_BY_ID.has(req), `${stage.id} requires ${req}`).toBe(true);
+        expect(order.get(req)!, `${stage.id} requires later stage ${req}`).toBeLessThan(order.get(stage.id)!);
+      }
+    }
+  });
+
+  it("at least one stage is open from the start", () => {
+    expect(STAGES.some((s) => s.requires.length === 0)).toBe(true);
+  });
+
+  it("opponents and rewards reference real characters", () => {
+    for (const stage of STAGES) {
+      if (stage.opponent.kind === "character") {
+        expect(CHARACTER_BY_ID.has(stage.opponent.characterId), stage.id).toBe(true);
+      } else {
+        expect(stage.opponent.maxHp, stage.id).toBeGreaterThan(0);
+      }
+      const reward = stage.rewards?.unlockCharacter;
+      if (reward) expect(CHARACTER_BY_ID.has(reward), `${stage.id} reward`).toBe(true);
+    }
+  });
+
+  it("AI settings are in range", () => {
+    for (const { id, ai } of STAGES) {
+      expect(ai.mistakeChance, id).toBeGreaterThanOrEqual(0);
+      expect(ai.mistakeChance, id).toBeLessThanOrEqual(1);
+      expect(ai.smartness, id).toBeGreaterThanOrEqual(0);
+      expect(ai.smartness, id).toBeLessThanOrEqual(1);
+      if (!ai.passive) expect(ai.signMs, id).toBeGreaterThan(0);
+    }
+  });
+
+  it("dialogue lines have a speaker and text", () => {
+    for (const stage of STAGES) {
+      for (const line of [...stage.dialogue.before, ...stage.dialogue.after]) {
+        expect(line.speaker.trim(), stage.id).not.toBe("");
+        expect(line.text.trim(), stage.id).not.toBe("");
+      }
+    }
+  });
+
+  it("every chapter has stages", () => {
+    for (const chapter of CHAPTERS) expect(chapter.stages.length, chapter.id).toBeGreaterThan(0);
+  });
+});
+
+describe("story rules", () => {
+  const stage = (id: string) => STAGE_BY_ID.get(id)!;
+
+  it("isStageUnlocked needs every required stage cleared", () => {
+    expect(isStageUnlocked(stage("ch1-1"), new Set())).toBe(true);
+    expect(isStageUnlocked(stage("ch1-2"), new Set())).toBe(false);
+    expect(isStageUnlocked(stage("ch1-2"), new Set(["ch1-1"]))).toBe(true);
+  });
+
+  it("nextStage follows story order", () => {
+    expect(nextStage("ch1-1")?.id).toBe("ch1-2");
+    expect(nextStage(STAGES.at(-1)!.id)).toBeUndefined();
+    expect(nextStage("nope")).toBeUndefined();
+  });
+
+  it("opponentName / opponentMaxHp handle dummies and characters", () => {
+    expect(opponentName(stage("ch1-1"))).toBe("Training Dummy");
+    expect(opponentMaxHp(stage("ch1-1"))).toBe(60);
+    expect(opponentName(stage("ch1-4"))).toBe("Sasuke Uchiha");
+    expect(opponentMaxHp(stage("ch1-4"))).toBe(CHARACTER_BY_ID.get("sasuke")!.maxHp);
+  });
+});
+
+describe("character unlocks", () => {
+  it("new players have only the starter", () => {
+    expect([...unlockedCharacterIds(new Set())]).toEqual(["genin"]);
+  });
+
+  it("clearing a stage unlocks the character it rewards", () => {
+    const ids = unlockedCharacterIds(new Set(["ch1-1", "ch1-2"]));
+    expect(ids.has("sakura")).toBe(true);
+    expect(ids.has("naruto")).toBe(false);
+    expect(isCharacterUnlocked("sakura", new Set(["ch1-2"]))).toBe(true);
+  });
+
+  it("every non-starter character can be unlocked by exactly one stage", () => {
+    for (const c of CHARACTERS) {
+      if (STARTER_CHARACTER_IDS.includes(c.id)) {
+        expect(stageUnlockingCharacter(c.id), c.id).toBeUndefined();
+        continue;
+      }
+      const stages = STAGES.filter((s) => s.rewards?.unlockCharacter === c.id);
+      expect(stages.length, `${c.id} unlock stages`).toBe(1);
+      expect(stageUnlockingCharacter(c.id)).toBe(stages[0]);
+    }
+  });
+
+  it("you unlock a character by beating them", () => {
+    for (const stage of STAGES) {
+      const reward = stage.rewards?.unlockCharacter;
+      if (!reward) continue;
+      expect(stage.opponent, stage.id).toEqual({ kind: "character", characterId: reward });
+    }
+  });
+
+  it("clearing the whole story unlocks everyone", () => {
+    const all = unlockedCharacterIds(new Set(STAGES.map((s) => s.id)));
+    expect([...all].sort()).toEqual(CHARACTERS.map((c) => c.id).sort());
+  });
+});

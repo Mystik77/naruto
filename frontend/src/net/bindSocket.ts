@@ -1,4 +1,5 @@
 // Server → client: every server event updates the store (and the log). Nothing else listens to the socket.
+import { BOT_PLAYER_ID, STAGE_BY_ID, opponentName } from "@naruto/shared";
 import { castRejectedMessage, castResolvedMessage, damagedMessage, signRejectedMessage } from "../game/messages";
 import type { GameStoreApi } from "../store/gameStore";
 import type { GameSocket } from "./socket";
@@ -6,14 +7,31 @@ import type { GameSocket } from "./socket";
 /** The socket surface used here — lets tests pass a fake. */
 export type BindableSocket = Pick<GameSocket, "on" | "emit" | "id">;
 
-export function bindSocket(socket: BindableSocket, store: GameStoreApi): void {
+export interface BindSocketOptions {
+  /** The server ended the story battle. */
+  onBattleEnded?: (won: boolean) => void;
+  /** Clock for the opponent's sign trail (performance.now in the app). */
+  now?: () => number;
+}
+
+export function bindSocket(socket: BindableSocket, store: GameStoreApi, opts: BindSocketOptions = {}): void {
   const s = () => store.getState();
+  const now = opts.now ?? (() => performance.now());
+
+  /** "Sasuke Uchiha" during a battle, "Someone" in the dojo. */
+  const otherName = () => {
+    const screen = s().screen;
+    const stage = screen.name === "battle" ? STAGE_BY_ID.get(screen.stageId) : undefined;
+    return stage ? opponentName(stage) : "Someone";
+  };
 
   socket.on("connect", () => {
     s().setOnline(true);
-    // A reconnect creates fresh server state — re-send the pick.
+    // A reconnect creates fresh server state — re-send the pick, and restart a battle in progress.
     const character = s().character;
     if (character) socket.emit("selectCharacter", { characterId: character.id });
+    const screen = s().screen;
+    if (character && screen.name === "battle") socket.emit("startBattle", { stageId: screen.stageId });
   });
   socket.on("disconnect", () => s().setOnline(false));
 
@@ -25,6 +43,23 @@ export function bindSocket(socket: BindableSocket, store: GameStoreApi): void {
 
   socket.on("signRejected", (p) => s().addLog(signRejectedMessage(p), "bad"));
   socket.on("castRejected", (p) => s().addLog(castRejectedMessage(p), "bad"));
-  socket.on("castResolved", (p) => s().addLog(castResolvedMessage(p, socket.id), "ok"));
+  socket.on("castResolved", (p) => {
+    if (p.playerId === BOT_PLAYER_ID) s().clearOpponentSequence();
+    s().addLog(castResolvedMessage(p, socket.id, otherName()), p.playerId === BOT_PLAYER_ID ? "bad" : "ok");
+  });
   socket.on("damaged", (p) => s().addLog(damagedMessage(p), "bad"));
+
+  // ---- Story battles ----
+  socket.on("battleStarted", ({ opponent }) => {
+    s().setOpponent(null); // clear the previous battle's trail
+    s().setOpponent(opponent);
+    s().addLog(`Fight! vs ${otherName()}`);
+  });
+  socket.on("opponentState", (snapshot) => s().setOpponent(snapshot));
+  socket.on("opponentSign", ({ sign }) => s().addOpponentSign(sign, now()));
+  socket.on("battleRejected", ({ reason }) => s().addLog(`Couldn't start the battle: ${reason}`, "bad"));
+  socket.on("battleEnded", ({ won }) => {
+    s().addLog(won ? "Victory!" : "Defeated…", won ? "ok" : "bad");
+    opts.onBattleEnded?.(won);
+  });
 }

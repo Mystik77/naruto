@@ -1,10 +1,10 @@
 import type { HandlerContext } from "./types";
 
-export function registerCastRequest({ member, room }: HandlerContext): void {
+export function registerCastRequest({ member }: HandlerContext): void {
   member.socket.on("castRequest", ({ jutsuId }) => {
     const result = member.player.cast(jutsuId);
-    if (result.ok) room.onCast(member, result);
+    if (result.ok) member.room.onCast(member, result);
     else member.socket.emit("castRejected", { jutsuId, reason: result.reason });
-    room.sync(member, true);
+    member.room.sync(member, true);
   });
 }

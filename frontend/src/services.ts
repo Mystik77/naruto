@@ -1,35 +1,70 @@
 // App-wide singletons that live outside React, and the function that wires them together.
 import { Webcam } from "./camera/webcam";
 import { createCommands } from "./game/commands";
+import { createStoryCommands } from "./game/storyCommands";
 import { createKeyboardSignSource } from "./input/keyboard";
 import { bindShortcuts } from "./input/shortcuts";
+import { bindBattleLifecycle } from "./net/battleLifecycle";
 import { bindSocket } from "./net/bindSocket";
 import { createSocket } from "./net/socket";
 import { gameStore } from "./store/gameStore";
+import { isPlayScreen } from "./store/screens";
+import { loadProgress, saveProgress } from "./story/progressStorage";
 
 export const socket = createSocket();
 export const webcam = new Webcam(gameStore);
 export const commands = createCommands(gameStore, socket);
+export const story = createStoryCommands(gameStore);
 
 const SEQUENCE_EXPIRY_CHECK_MS = 250;
 
 /** Start everything. Called once from main.tsx, before React renders. */
 export function startGame(): () => void {
-  bindSocket(socket, gameStore);
+  bindSocket(socket, gameStore, { onBattleEnded: (won) => story.finishBattle(won) });
+  // Entering / leaving the battle screen starts / leaves the server-side battle.
+  const unbindBattle = bindBattleLifecycle(gameStore, socket);
 
+  // Story progress: load once, save whenever it changes.
+  gameStore.getState().setClearedStages(loadProgress());
+  const unsubscribeProgress = gameStore.subscribe((state, prev) => {
+    if (state.clearedStages !== prev.clearedStages) saveProgress(state.clearedStages);
+  });
+
+  // Signs only count on play screens (dojo, battle) — not in menus or dialogue.
   const signSources = [createKeyboardSignSource()]; // + webcam recognizer later
-  const stopSources = signSources.map((src) => src.start((sign) => commands.makeSign(sign)));
-  const unbindShortcuts = bindShortcuts({ toggleCamera: () => webcam.toggle() });
+  const stopSources = signSources.map((src) =>
+    src.start((sign) => {
+      if (isPlayScreen(gameStore.getState().screen)) commands.makeSign(sign);
+    }),
+  );
+  const unbindShortcuts = bindShortcuts({
+    toggleCamera: () => {
+      if (isPlayScreen(gameStore.getState().screen)) webcam.toggle();
+    },
+  });
+
+  // Start the webcam the first time a play screen opens (not on the menu).
+  let cameraStarted = false;
+  const startCameraWhenNeeded = () => {
+    if (!cameraStarted && isPlayScreen(gameStore.getState().screen)) {
+      cameraStarted = true;
+      void webcam.start();
+    }
+  };
+  const unsubscribeCamera = gameStore.subscribe(startCameraWhenNeeded);
+  startCameraWhenNeeded();
 
   // Clear the on-screen sequence when it times out.
   const expiry = setInterval(() => gameStore.getState().expireSequence(performance.now()), SEQUENCE_EXPIRY_CHECK_MS);
 
   socket.connect();
-  void webcam.start();
 
   return () => {
     stopSources.forEach((stop) => stop());
     unbindShortcuts();
+    unsubscribeProgress();
+    unbindBattle();
+    unsubscribeCamera();
     clearInterval(expiry);
     socket.disconnect();
     webcam.stop();

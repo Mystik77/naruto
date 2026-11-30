@@ -5,9 +5,9 @@ import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { MAX_EFFECTS, type ArenaEffect } from "../arena/effects";
 import { isSequenceExpired, nextSequence } from "../game/sequence";
-import type { Screen } from "./screens";
+import type { BattlePhase, Screen } from "./screens";
 
-export type { Screen } from "./screens";
+export type { BattlePhase, Screen } from "./screens";
 
 export type LogKind = "ok" | "bad" | "info";
 
@@ -37,6 +37,8 @@ export interface GameState {
   camera: CameraStatus;
   cameraError: string | null;
   screen: Screen;
+  /** Story battle: countdown (arena loading, input ignored) → fighting. Reset on entering a battle. */
+  battlePhase: BattlePhase;
   /** Story stage ids the player has cleared (saved in the browser). */
   clearedStages: readonly string[];
   /** Story battle: the computer opponent's HP/chakra (null until the server starts the battle). */
@@ -59,7 +61,10 @@ export interface GameActions {
   expireSequence(now: number): void;
   addLog(text: string, kind?: LogKind): void;
   setCamera(status: CameraStatus, error?: string): void;
+  /** Entering a battle screen resets battlePhase to "countdown". */
   navigate(screen: Screen): void;
+  /** The countdown finished: the fight starts (no-op outside a battle). */
+  startFighting(): void;
   setClearedStages(stageIds: readonly string[]): void;
   /** Marks a stage cleared (no-op if it already is). */
   clearStage(stageId: string): void;
@@ -91,6 +96,7 @@ export function createGameStore(): GameStoreApi {
     camera: "starting",
     cameraError: null,
     screen: { name: "menu" },
+    battlePhase: "countdown",
     clearedStages: [],
     opponent: null,
     opponentSequence: [],
@@ -110,7 +116,10 @@ export function createGameStore(): GameStoreApi {
     addLog: (text, kind = "info") =>
       set((s) => ({ log: [{ id: nextLogId++, text, kind }, ...s.log].slice(0, MAX_LOG_ENTRIES) })),
     setCamera: (camera, error) => set({ camera, cameraError: error ?? null }),
-    navigate: (screen) => set({ screen }),
+    navigate: (screen) => set(screen.name === "battle" ? { screen, battlePhase: "countdown" } : { screen }),
+    startFighting: () => {
+      if (get().screen.name === "battle") set({ battlePhase: "fighting" });
+    },
     setClearedStages: (clearedStages) => set({ clearedStages }),
     clearStage: (stageId) => {
       if (!get().clearedStages.includes(stageId)) set((s) => ({ clearedStages: [...s.clearedStages, stageId] }));

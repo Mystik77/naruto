@@ -32,7 +32,9 @@ export function bindSocket(socket: BindableSocket, store: GameStoreApi, opts: Bi
     const character = s().character;
     if (character) socket.emit("selectCharacter", { characterId: character.id });
     const screen = s().screen;
-    if (character && screen.name === "battle") socket.emit("startBattle", { stageId: screen.stageId });
+    if (character && screen.name === "battle" && s().battlePhase === "fighting") {
+      socket.emit("startBattle", { stageId: screen.stageId });
+    }
   });
   socket.on("disconnect", () => s().setOnline(false));
 

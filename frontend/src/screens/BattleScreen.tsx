@@ -1,5 +1,5 @@
 import { STAGE_BY_ID } from "@naruto/shared";
-import { Arena } from "../arena/Arena";
+import { Suspense, lazy } from "react";
 import { CameraView } from "../components/CameraView";
 import { EventLog } from "../components/EventLog";
 import { JutsuList } from "../components/JutsuList";
@@ -7,6 +7,9 @@ import { OpponentPanel } from "../components/OpponentPanel";
 import { SignTrail } from "../components/SignTrail";
 import { ChakraBar, HpBar } from "../components/StatBars";
 import { story } from "../services";
+
+// PixiJS is ~0.5 MB, so it's loaded only when a battle with the arena opens.
+const PixiArena = lazy(() => import("../arena/pixi/PixiArena").then((m) => ({ default: m.PixiArena })));
 
 /**
  * Story battle vs the computer. The server runs the fight (StoryBattle); entering this screen
@@ -25,15 +28,14 @@ export function BattleScreen({ stageId }: { stageId: string }) {
         <h2 className="screen-title">{stage.title}</h2>
       </div>
 
-      {/* Demo: the 2D arena is shown for the training-dummy stage only, for now. */}
-      {stage.opponent.kind === "dummy" ? (
-        <div className="battle-view">
-          <Arena stage={stage} />
-          <CameraView compact />
-        </div>
-      ) : (
-        <CameraView />
-      )}
+      {/* 2D arena (PixiJS) for every story fight; placeholder drawings until PNGs are added. */}
+      <div className="battle-view">
+        <Suspense fallback={<div className="pixi-arena loading">Loading arena…</div>}>
+          {/* key: a fresh scene per stage */}
+          <PixiArena key={stage.id} stage={stage} />
+        </Suspense>
+        <CameraView compact />
+      </div>
 
       <aside className="panel">
         <OpponentPanel stage={stage} />

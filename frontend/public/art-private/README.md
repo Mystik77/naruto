@@ -1,0 +1,34 @@
+# art-private
+
+Your own test images. **Everything in this folder except this README is git-ignored**, so images you
+don't have the rights to share never get committed. Licensed or original art goes in `../art/` instead
+(same layout, committed).
+
+The battle arena looks here first, then in `../art/`, then falls back to the built-in placeholder
+drawing — so any image you leave out just uses the next option.
+
+## Layout
+
+```
+art-private/
+  genin/            ← one folder per character id (genin, naruto, sasuke, kakashi, sakura, gaara)
+    idle.png        ← required for the character to show as an image
+    cast.png        ← optional (falls back to idle) — shown while attacking
+    hurt.png        ← optional (falls back to idle) — shown when hit
+    ko.png          ← optional (falls back to idle) — shown when knocked out
+  dummy/            ← the training dummy (stage 1)
+    idle.png
+    hurt.png
+  backgrounds/
+    dojo.png        ← optional arena background, ideally 1360×560 (any 17:7 image works)
+```
+
+## Rules for character images
+
+1. **Transparent background** PNG (not a JPG on white).
+2. **Same canvas size** for every state of one character (e.g. all 512×512), so swapping doesn't jump.
+3. **Feet at the bottom center** of the canvas — that's where the arena anchors the character.
+4. **Facing right.** The opponent on the right side is mirrored automatically.
+5. Any size works (it's scaled to the same on-screen height), but ~512 px tall is plenty — huge images waste GPU memory.
+
+After adding or replacing images, reload the page.

@@ -6,6 +6,10 @@ dist/
 # CI test reports
 reports/
 
+# Private / test art (not licensed to share) — only the README is committed
+frontend/public/art-private/*
+!frontend/public/art-private/README.md
+
 # database
 database/migrations/meta/_journal.json.bak
 

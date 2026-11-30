@@ -1,18 +1,19 @@
 # Jutsu Dojo
 
-Hand-sign webcam game: weave signs, cast jutsus, fuse them.
+Hand-sign webcam game: weave signs, cast jutsus, fuse them. Fight through a story mode against computer opponents,
+unlock characters by beating them, or practise with other players in the dojo.
 
 ## Folders
 
-| Folder          | What                                                                    |
-| --------------- | ----------------------------------------------------------------------- |
-| `shared/`       | Signs, elements, jutsus, characters, fusions, rules, socket event types |
-| `handtracking/` | Recognition logic: model fusion + time-based sign lock-in               |
-| `database/`     | Postgres schema (Drizzle) and DB client                                 |
-| `server/`       | Socket.IO game server (authoritative), rooms, optional Redis adapter    |
-| `frontend/`     | React + Zustand web client: webcam, sign input, UI                      |
-| `model/`        | Python training for the sign recognition model                          |
-| `sound/`        | Audio assets                                                            |
+| Folder          | What                                                                 |
+| --------------- | -------------------------------------------------------------------- |
+| `shared/`       | Signs, jutsus, characters, story stages, combat rules, socket events |
+| `handtracking/` | Recognition logic: model fusion + time-based sign lock-in            |
+| `database/`     | Postgres schema (Drizzle) and DB client                              |
+| `server/`       | Socket.IO game server (authoritative), dojo + story battles, AI      |
+| `frontend/`     | React + Zustand web client: screens, sign input, PixiJS battle arena |
+| `model/`        | Python training for the sign recognition model                       |
+| `sound/`        | Audio assets                                                         |
 
 ## Run
 
@@ -24,8 +25,48 @@ npm run dev:server      # http://localhost:3001
 npm run dev:frontend    # http://localhost:5173
 ```
 
-Until recognition is built, use the keyboard: `1`–`9`, `0`, `-`, `=` are the 12 signs.
-Pick a character, then try Clone Jutsu: `8` `6` `3` (ram → snake → tiger).
+`infra:up` / `db:push` are only needed for database work — the game itself runs without them.
+
+## Play
+
+| Mode      | What                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------- |
+| **Story** | Chapter 1: six stages vs computer opponents (training dummy → Kakashi). Beat a character to unlock them |
+| **Dojo**  | Free-for-all practice with everyone connected to the server                                             |
+
+- New players start as the **Academy Ninja** (no element, basic jutsus only: Kunai, Shuriken, Substitution, Clone).
+- Every story fight opens with a **3 · 2 · 1 · Start!** countdown; signs count from "Start!".
+- Story progress is saved in your browser.
+
+### Controls
+
+Until webcam recognition is built, the keyboard is the controller:
+
+| Key | Sign  | Key | Sign   | Key | Sign   | Key | Sign |
+| --- | ----- | --- | ------ | --- | ------ | --- | ---- |
+| `1` | Rat   | `4` | Hare   | `7` | Horse  | `0` | Bird |
+| `2` | Ox    | `5` | Dragon | `8` | Ram    | `-` | Dog  |
+| `3` | Tiger | `6` | Snake  | `9` | Monkey | `=` | Boar |
+
+`Esc` toggles the camera. Try Kunai Throw: `3` `2` (tiger → ox), or Clone Jutsu: `8` `6` `3`.
+
+### Combat in short
+
+- **Counters:** an element that beats the opponent's last-used element hits ×1.5 (Fire → Wind → Lightning → Earth → Water → Fire).
+- **Guards:** walls, Clone and Substitution reduce incoming damage for a moment.
+- **Fusions:** two casts of fusing elements within 1.5 s become a stronger jutsu (Fire + Wind → Firestorm).
+- **Read the opponent:** their signs appear as they weave — see the attack coming.
+
+## Art
+
+The battle arena (PixiJS) uses placeholder drawings until you add PNGs:
+
+- `frontend/public/art-private/` — **git-ignored**, for your own test images.
+- `frontend/public/art/` — committed, licensed or original art only.
+
+Layout: `<character-id>/idle.png` (plus optional `cast.png`, `hurt.png`, `ko.png`), `dummy/idle.png`, and
+`backgrounds/dojo.png`. Images must be transparent PNGs, facing right, feet at the bottom center. Full rules:
+[frontend/public/art-private/README.md](frontend/public/art-private/README.md).
 
 ## Before committing
 

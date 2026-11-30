@@ -4,8 +4,8 @@ import { SIGNS, beats, findFusion, jutsusFor, type Element, type Jutsu, type Sig
 import type { Player } from "../game/Player";
 import type { CastResult } from "../game/types";
 
-/** Grace period before the opponent's first move. */
-export const BOT_START_DELAY_MS = 1500;
+/** Short pause after "Start!" before the opponent's first move (the client already showed a 3-2-1). */
+export const BOT_START_DELAY_MS = 800;
 /** How long to wait before re-checking when nothing is affordable. */
 export const BOT_IDLE_RETRY_MS = 400;
 

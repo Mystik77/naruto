@@ -8,7 +8,7 @@ import { bindBattleLifecycle } from "./net/battleLifecycle";
 import { bindSocket } from "./net/bindSocket";
 import { createSocket } from "./net/socket";
 import { gameStore } from "./store/gameStore";
-import { isPlayScreen } from "./store/screens";
+import { canWeaveSigns, isPlayScreen } from "./store/screens";
 import { loadProgress, saveProgress } from "./story/progressStorage";
 
 export const socket = createSocket();
@@ -34,11 +34,12 @@ export function startGame(): () => void {
     if (state.clearedStages !== prev.clearedStages) saveProgress(state.clearedStages);
   });
 
-  // Signs only count on play screens (dojo, battle) — not in menus or dialogue.
+  // Signs count in the dojo and in battles after the countdown — not in menus, dialogue or the 3-2-1.
   const signSources = [createKeyboardSignSource()]; // + webcam recognizer later
   const stopSources = signSources.map((src) =>
     src.start((sign) => {
-      if (isPlayScreen(gameStore.getState().screen)) commands.makeSign(sign);
+      const { screen, battlePhase } = gameStore.getState();
+      if (canWeaveSigns(screen, battlePhase)) commands.makeSign(sign);
     }),
   );
   const unbindShortcuts = bindShortcuts({

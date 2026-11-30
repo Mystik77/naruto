@@ -130,9 +130,16 @@ describe("bindSocket: story battles", () => {
 
   it("a reconnect during a battle restarts it", () => {
     store.getState().setCharacter(CHARACTER_BY_ID.get("naruto") as Character);
+    store.getState().startFighting();
     serverSends("connect");
     expect(emitted.map((e) => e.event)).toEqual(["selectCharacter", "startBattle"]);
     expect(emitted[1]?.payload).toEqual({ stageId: "ch1-4" });
+  });
+
+  it("a reconnect during the countdown doesn't start the battle early", () => {
+    store.getState().setCharacter(CHARACTER_BY_ID.get("naruto") as Character);
+    serverSends("connect");
+    expect(emitted.map((e) => e.event)).toEqual(["selectCharacter"]);
   });
 
   it("logs rejected battles and blocked hits", () => {

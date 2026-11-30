@@ -3,6 +3,7 @@
 import type { Character, PlayerSnapshot, Sign } from "@naruto/shared";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { MAX_EFFECTS, type ArenaEffect } from "../arena/effects";
 import { isSequenceExpired, nextSequence } from "../game/sequence";
 import type { Screen } from "./screens";
 
@@ -43,6 +44,8 @@ export interface GameState {
   /** Story battle: signs the opponent is weaving right now. */
   opponentSequence: readonly Sign[];
   opponentLastSignAt: number;
+  /** Story battle: visual effects currently playing in the 2D arena. */
+  effects: readonly ArenaEffect[];
 }
 
 export interface GameActions {
@@ -64,6 +67,9 @@ export interface GameActions {
   setOpponent(opponent: PlayerSnapshot | null): void;
   addOpponentSign(sign: Sign, now: number): void;
   clearOpponentSequence(): void;
+  /** Queue an arena effect (id is assigned here). Keeps at most MAX_EFFECTS. */
+  addEffect(effect: Omit<ArenaEffect, "id">): void;
+  removeEffect(id: number): void;
 }
 
 export type GameStore = GameState & GameActions;
@@ -71,6 +77,7 @@ export type GameStoreApi = StoreApi<GameStore>;
 
 export function createGameStore(): GameStoreApi {
   let nextLogId = 1;
+  let nextEffectId = 1;
 
   return createStore<GameStore>()((set, get) => ({
     online: false,
@@ -88,6 +95,7 @@ export function createGameStore(): GameStoreApi {
     opponent: null,
     opponentSequence: [],
     opponentLastSignAt: 0,
+    effects: [],
 
     setOnline: (online) => set({ online }),
     setIdentity: (playerId, serverId) => set({ playerId, serverId }),
@@ -119,6 +127,9 @@ export function createGameStore(): GameStoreApi {
         opponentLastSignAt: now,
       })),
     clearOpponentSequence: () => set({ opponentSequence: [] }),
+    addEffect: (effect) =>
+      set((s) => ({ effects: [...s.effects, { ...effect, id: nextEffectId++ }].slice(-MAX_EFFECTS) })),
+    removeEffect: (id) => set((s) => ({ effects: s.effects.filter((e) => e.id !== id) })),
   }));
 }
 

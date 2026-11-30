@@ -15,7 +15,8 @@ function cameraMessage(status: CameraStatus, error: string | null): string {
   }
 }
 
-export function CameraView() {
+/** `compact`: a small webcam preview (used under the 2D arena). */
+export function CameraView({ compact = false }: { compact?: boolean }) {
   const status = useGame((s) => s.camera);
   const error = useGame((s) => s.cameraError);
   const knockedOut = useGame((s) => s.snapshot?.knockedOut ?? false);
@@ -32,7 +33,7 @@ export function CameraView() {
   }, []);
 
   return (
-    <section className={`stage${knockedOut ? " knocked-out" : ""}`}>
+    <section className={`stage${compact ? " compact" : ""}${knockedOut ? " knocked-out" : ""}`}>
       <video id="webcam" ref={videoRef} autoPlay playsInline muted />
       <p className="camera-msg" hidden={status === "on"}>
         {cameraMessage(status, error)}

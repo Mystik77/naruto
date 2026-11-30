@@ -17,10 +17,14 @@ export const commands = createCommands(gameStore, socket);
 export const story = createStoryCommands(gameStore);
 
 const SEQUENCE_EXPIRY_CHECK_MS = 250;
+/** Let the final hit (and the target falling over) play before leaving the battle screen. */
+const BATTLE_END_DELAY_MS = 1200;
 
 /** Start everything. Called once from main.tsx, before React renders. */
 export function startGame(): () => void {
-  bindSocket(socket, gameStore, { onBattleEnded: (won) => story.finishBattle(won) });
+  bindSocket(socket, gameStore, {
+    onBattleEnded: (won) => setTimeout(() => story.finishBattle(won), BATTLE_END_DELAY_MS),
+  });
   // Entering / leaving the battle screen starts / leaves the server-side battle.
   const unbindBattle = bindBattleLifecycle(gameStore, socket);
 

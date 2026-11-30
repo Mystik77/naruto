@@ -1,5 +1,6 @@
 // Server → client: every server event updates the store (and the log). Nothing else listens to the socket.
 import { BOT_PLAYER_ID, STAGE_BY_ID, opponentName } from "@naruto/shared";
+import { effectKind } from "../arena/effects";
 import { castRejectedMessage, castResolvedMessage, damagedMessage, signRejectedMessage } from "../game/messages";
 import type { GameStoreApi } from "../store/gameStore";
 import type { GameSocket } from "./socket";
@@ -46,6 +47,16 @@ export function bindSocket(socket: BindableSocket, store: GameStoreApi, opts: Bi
   socket.on("castResolved", (p) => {
     if (p.playerId === BOT_PLAYER_ID) s().clearOpponentSequence();
     s().addLog(castResolvedMessage(p, socket.id, otherName()), p.playerId === BOT_PLAYER_ID ? "bad" : "ok");
+    // In a story battle, the 2D arena animates every cast.
+    if (s().screen.name === "battle") {
+      s().addEffect({
+        kind: effectKind(p.jutsuId),
+        from: p.playerId === BOT_PLAYER_ID ? "opponent" : "me",
+        damage: p.damage,
+        counter: p.counter ?? false,
+        guarded: p.guarded ?? false,
+      });
+    }
   });
   socket.on("damaged", (p) => s().addLog(damagedMessage(p), "bad"));
 

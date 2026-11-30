@@ -153,3 +153,16 @@ describe("bindSocket: story battles", () => {
     ).toEqual(["Couldn't start the battle: no character selected", "Hit by Fireball Jutsu: -16 HP (blocked)"]);
   });
 });
+
+describe("bindSocket: arena effects", () => {
+  it("queues an effect for casts during a battle, not in the dojo", () => {
+    serverSends("castResolved", { playerId: "me", jutsuId: "kunai_throw", damage: 15, serverTs: 0 });
+    expect(store.getState().effects).toEqual([]);
+
+    store.getState().navigate({ name: "battle", stageId: "ch1-1" });
+    serverSends("castResolved", { playerId: "me", jutsuId: "kunai_throw", damage: 15, serverTs: 0, counter: true });
+    expect(store.getState().effects).toMatchObject([
+      { kind: "kunai", from: "me", damage: 15, counter: true, guarded: false },
+    ]);
+  });
+});

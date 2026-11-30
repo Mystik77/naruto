@@ -1,4 +1,5 @@
 import { STAGE_BY_ID } from "@naruto/shared";
+import { Arena } from "../arena/Arena";
 import { CameraView } from "../components/CameraView";
 import { EventLog } from "../components/EventLog";
 import { JutsuList } from "../components/JutsuList";
@@ -24,7 +25,15 @@ export function BattleScreen({ stageId }: { stageId: string }) {
         <h2 className="screen-title">{stage.title}</h2>
       </div>
 
-      <CameraView />
+      {/* Demo: the 2D arena is shown for the training-dummy stage only, for now. */}
+      {stage.opponent.kind === "dummy" ? (
+        <div className="battle-view">
+          <Arena stage={stage} />
+          <CameraView compact />
+        </div>
+      ) : (
+        <CameraView />
+      )}
 
       <aside className="panel">
         <OpponentPanel stage={stage} />

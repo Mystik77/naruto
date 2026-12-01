@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGameStore } from "../store/gameStore";
 import { clearAssetProbeCache, firstAvailable, isAvailable } from "./assetProbe";
 import { MAX_EFFECTS } from "./effects";
+import { RUSH_GAP, rushOffset } from "./motions/rush";
 import { fxCandidates } from "./sprites";
 import { ELEMENT_COLORS, resolveVfx } from "./vfx/registry";
 
@@ -9,6 +10,12 @@ describe("resolveVfx", () => {
   it("uses per-effect entries for kunai and shuriken", () => {
     expect(resolveVfx("kunai_throw")).toMatchObject({ motion: "projectile", shape: "kunai", artKey: "kunai" });
     expect(resolveVfx("shuriken_barrage")).toMatchObject({ shape: "shuriken", spin: true, artKey: "shuriken" });
+    expect(resolveVfx("rasengan")).toMatchObject({ motion: "rush" });
+    expect(resolveVfx("chidori")).toMatchObject({ motion: "rush", color: ELEMENT_COLORS.lightning });
+    expect(resolveVfx("raikiri").motion).toBe("rush");
+    expect(resolveVfx("sabaku_kyu")).toMatchObject({ motion: "ground", eruption: "sand" });
+    expect(resolveVfx("sabaku_soso")).toMatchObject({ motion: "ground", eruption: "sand" });
+    expect(resolveVfx("tsuiga")).toMatchObject({ motion: "ground", eruption: "spikes" });
   });
 
   it("defensive jutsus get their own motion and hold for the guard duration", () => {
@@ -29,7 +36,11 @@ describe("resolveVfx", () => {
       artKey: "fireball",
     });
     expect(resolveVfx("wind_blade")).toMatchObject({ motion: "slash", impact: "streaks" });
-    expect(resolveVfx("chidori")).toMatchObject({ motion: "bolt", impact: "flash", color: ELEMENT_COLORS.lightning });
+    expect(resolveVfx("lightning_spear")).toMatchObject({
+      motion: "bolt",
+      impact: "flash",
+      color: ELEMENT_COLORS.lightning,
+    });
     expect(resolveVfx("oka_shoten")).toMatchObject({ shape: "rock", trail: "dust", impact: "dust", spin: true });
     expect(resolveVfx("rasengan")).toMatchObject({ shape: "orb", trail: "chakra", color: ELEMENT_COLORS.none });
   });
@@ -111,5 +122,20 @@ describe("store effects", () => {
     const effects = store.getState().effects;
     expect(effects).toHaveLength(MAX_EFFECTS);
     expect(effects.at(-1)!.damage).toBe(MAX_EFFECTS + 2);
+  });
+});
+
+describe("rushOffset", () => {
+  it("runs right and stops RUSH_GAP short of the target", () => {
+    expect(rushOffset(130, 540, 1)).toBe(540 - RUSH_GAP - 130);
+  });
+
+  it("runs left for the right-side fighter", () => {
+    expect(rushOffset(540, 130, -1)).toBe(130 + RUSH_GAP - 540);
+  });
+
+  it("never runs backwards when already close", () => {
+    expect(rushOffset(500, 540, 1)).toBe(0);
+    expect(rushOffset(160, 130, -1)).toBe(0);
   });
 });

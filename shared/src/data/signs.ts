@@ -34,7 +34,6 @@ export const SIGN_ROMAJI: Readonly<Record<Sign, string>> = {
   dog: "Inu",
   boar: "I",
 };
-
 /** Keyboard fallback (practice / dev only). */
 export const SIGN_KEYS: Readonly<Record<string, Sign>> = {
   "1": "rat",

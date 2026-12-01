@@ -2,7 +2,7 @@
 // plus the shared motions every character gets: idle bob, attack lunge, hurt shake, KO fall.
 import { Container, Sprite, type Graphics, type Texture } from "pixi.js";
 import type { SpriteState } from "../sprites";
-import { easeInQuad, easeOutCubic, pingPong, type Tweens } from "../tween";
+import { easeInQuad, easeOutCubic, pingPong, type Ease, type Tweens } from "../tween";
 import type { FighterTextures } from "./textures";
 
 export interface FighterOptions {
@@ -26,6 +26,11 @@ export class Fighter {
   private textures: FighterTextures = {};
   private state: SpriteState = "idle";
   private knockedOut = false;
+  // Horizontal offsets from the resting x. Each motion owns one, so a hurt knockback during a rush
+  // (or a lunge) adds up instead of two tweens fighting over view.x. `placeX` applies the sum.
+  private lungeX = 0;
+  private knockX = 0;
+  private dashX = 0;
 
   constructor(private readonly opts: FighterOptions) {
     this.view.position.set(opts.x, opts.groundY);
@@ -38,14 +43,52 @@ export class Fighter {
     return this.opts.facing;
   }
 
-  /** Where projectiles start. */
+  /** Where projectiles start (follows the fighter while they lunge or rush). */
   handPoint(): { x: number; y: number } {
-    return { x: this.opts.x + this.opts.facing * 40, y: this.opts.groundY - this.opts.height * 0.56 };
+    const hand = this.handOffset();
+    return { x: this.view.x + hand.x, y: this.opts.groundY + hand.y };
   }
 
-  /** Where projectiles land. */
+  /** Where projectiles land (follows the fighter while they're knocked back or rushing). */
   center(): { x: number; y: number } {
-    return { x: this.opts.x, y: this.opts.groundY - this.opts.height * 0.4 };
+    return { x: this.view.x, y: this.opts.groundY - this.opts.height * 0.4 };
+  }
+
+  /** Put `fx` in this fighter's hand; it moves with them. Returns a function that removes it. */
+  hold(fx: Container): () => void {
+    const hand = this.handOffset();
+    fx.position.set(hand.x, hand.y);
+    this.view.addChild(fx);
+    return () => {
+      if (!fx.destroyed) fx.destroy({ children: true });
+    };
+  }
+
+  /**
+   * Run to `offset` px from the resting x (0 = back home) over `durationMs`. `onFrame` runs every frame
+   * (trails). Shows the cast pose while away from home.
+   */
+  async dash(offset: number, durationMs: number, ease: Ease, onFrame?: () => void): Promise<void> {
+    const start = this.dashX;
+    if (!this.knockedOut) this.show(offset === 0 ? "idle" : "cast");
+    await this.opts.tweens.add(
+      durationMs,
+      (v) => {
+        this.dashX = start + (offset - start) * v;
+        this.placeX();
+        onFrame?.();
+      },
+      ease,
+    );
+  }
+
+  /** Hand position relative to the feet (view origin). */
+  private handOffset(): { x: number; y: number } {
+    return { x: this.opts.facing * 40, y: -this.opts.height * 0.56 };
+  }
+
+  private placeX(): void {
+    this.view.x = this.opts.x + this.lungeX + this.knockX + this.dashX;
   }
 
   /** Resting x position on the ground. */
@@ -86,20 +129,26 @@ export class Fighter {
   async attack(): Promise<void> {
     if (this.knockedOut) return;
     this.show("cast");
-    const baseX = this.opts.x;
-    await this.opts.tweens.add(320, (v) => (this.view.x = baseX + this.opts.facing * 22 * v), pingPong);
-    if (!this.knockedOut) this.show("idle");
+    await this.opts.tweens.add(
+      320,
+      (v) => {
+        this.lungeX = this.opts.facing * 22 * v;
+        this.placeX();
+      },
+      pingPong,
+    );
+    if (!this.knockedOut && this.dashX === 0) this.show("idle");
   }
 
   async hurt(): Promise<void> {
     if (this.knockedOut) return;
     this.show("hurt");
     this.setTint(HURT_TINT);
-    const baseX = this.opts.x;
     await this.opts.tweens.add(360, (v) => {
       const shake = Math.sin(v * Math.PI * 8) * 5 * (1 - v);
       this.body.x = shake;
-      this.view.x = baseX - this.opts.facing * 14 * pingPong(v);
+      this.knockX = -this.opts.facing * 14 * pingPong(v);
+      this.placeX();
     });
     this.body.x = 0;
     this.setTint(0xffffff);

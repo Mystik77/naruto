@@ -12,7 +12,10 @@ export type VfxMotion =
   | "guard" // a shield bubble around the caster
   | "wall" // a wall rises in front of the caster
   | "clone" // a ghost copy slides out of the caster
-  | "substitution"; // smoke puff + a log where the caster stood
+  | "substitution" // smoke puff + a log where the caster stood
+  | "rush" //rush towards enemy to hit enemy
+  | "volley" // throw several objectiles at once to enemy
+  | "ground";
 
 /** Drawn projectile shape (used when there's no PNG). */
 export type VfxShape = "orb" | "kunai" | "shuriken" | "fireball" | "waterball" | "rock";
@@ -22,6 +25,8 @@ export type VfxTrail = "none" | "embers" | "droplets" | "dust" | "chakra";
 
 /** What happens where it lands. */
 export type VfxImpact = "spark" | "burst" | "splash" | "dust" | "flash" | "streaks";
+
+export type VfxEruption = "sand" | "spikes";
 
 export interface VfxDef {
   /** The jutsu's element (walls pick their look from it). */
@@ -46,6 +51,8 @@ export interface VfxDef {
   holdMs: number;
   /** PNG override key: art-private/fx/<artKey>.png. */
   artKey: string;
+  /** What a "ground" motion raises under the target. */
+  eruption: VfxEruption;
 }
 
 export const ELEMENT_COLORS: Readonly<Record<Element, number>> = {
@@ -85,6 +92,14 @@ export const VFX_BY_EFFECT: Readonly<Record<string, Partial<VfxDef>>> = {
   substitution: { motion: "substitution" },
   water_wall: { motion: "wall" },
   earth_wall: { motion: "wall" },
+  // Melee signatures: travelMs is how long the run to the target takes.
+  rasengan: { motion: "rush", travelMs: 300 },
+  chidori: { motion: "rush", travelMs: 280 },
+  raikiri: { motion: "rush", travelMs: 260 },
+  hosenka: { motion: "volley", travelMs: 300 },
+  sabaku_kyu: { eruption: "sand", motion: "ground" },
+  sabaku_soso: { eruption: "sand", motion: "ground" },
+  tsuiga: { eruption: "spikes", motion: "ground" },
 };
 
 /** Fusion results (jutsus without signs) are drawn bigger and hit harder. */
@@ -109,6 +124,7 @@ export function resolveVfx(jutsuId: string): VfxDef {
     scale: 1,
     holdMs: jutsu?.guard?.durationMs ?? 0,
     artKey: jutsu?.effect ?? "orb",
+    eruption: "spikes", // sand is Gaara-only; his entries set it
   };
   // A defensive jutsu keeps its guard motion even if its element normally attacks (e.g. wind's slash).
   const elementDefaults = { ...ELEMENT_VFX[element] };

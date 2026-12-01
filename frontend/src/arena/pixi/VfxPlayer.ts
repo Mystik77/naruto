@@ -2,10 +2,12 @@
 // impact. Driven entirely by a VfxDef from the registry; the scene decides what a hit does to HP.
 import { type Container, Sprite, Graphics, type Texture } from "pixi.js";
 import { easeInQuad, easeOutCubic, linear, type Tweens } from "../tween";
+import { rushOffset } from "../motions/rush";
 import type { VfxDef, VfxTrail } from "../vfx/registry";
 import type { Fighter } from "./Fighter";
 import type { EmitOptions, Particles } from "./Particles";
-import { drawLog, drawShape, drawWall } from "./vfxShapes";
+import { drawEruption, drawLog, drawShape, drawWall } from "./vfxShapes";
+import { volleyShots, VOLLEY_COUNT } from "../motions/volley";
 
 export interface VfxContext {
   layer: Container;
@@ -22,6 +24,13 @@ const FX_ART_HEIGHT = 36;
 const UP = -Math.PI / 2;
 /** The caster lunges this long before the attack leaves their hand (reads as a wind-up). */
 const WINDUP_MS = 120;
+/** Rush: the jutsu forms in the hand this long before the caster runs. */
+const RUSH_CHARGE_MS = 160;
+/** Rush: the run back home after contact. */
+const RUSH_RETURN_MS = 380;
+/** Ground: grains thrown up by Gaara's sand (same colors as the drawn sand). */
+const SAND_DEBRIS = 0xd9b77a;
+const SAND_DEBRIS_SHADE = 0xa8844e;
 
 type Point = { x: number; y: number };
 
@@ -60,12 +69,115 @@ export class VfxPlayer {
         await this.windUp(caster);
         await this.projectile(vfx, caster, target);
         break;
+      case "rush":
+        await this.rush(vfx, caster, target);
+        break;
+      case "volley":
+        await this.windUp(caster);
+        await this.volley(vfx, caster, target);
+        break;
+      case "ground":
+        await this.ground(vfx, target);
+        break;
     }
     onHit();
     this.impact(vfx, target.center());
   }
 
   // ---- motions ----
+
+  /**
+   * Something erupts from the ground under the target (Gaara's sand, Tsūga's spikes). Resolves at the
+   * peak so `play` applies the hit right then; the shape sinks away afterwards on its own.
+   */
+  private async ground(vfx: VfxDef, target: Fighter): Promise<void> {
+    const eruption = drawEruption(vfx, vfx.eruption);
+    const x = target.x;
+    eruption.position.set(x, target.groundY);
+    eruption.scale.y = 0;
+    this.ctx.layer.addChild(eruption);
+    const debris: EmitOptions =
+      vfx.eruption === "sand"
+        ? {
+            x,
+            y: target.groundY,
+            count: 14,
+            color: [SAND_DEBRIS, SAND_DEBRIS_SHADE],
+            speed: [40, 120],
+            angle: [-2.6, -0.5],
+            life: [300, 600],
+            size: [0.8, 1.6],
+            gravity: 300,
+          }
+        : {
+            x,
+            y: target.groundY,
+            count: 14,
+            color: [vfx.color, vfx.accent],
+            speed: [60, 140],
+            angle: [-2.6, -0.5],
+            life: [300, 600],
+            size: [0.5, 1],
+            gravity: 400,
+          };
+    this.ctx.particles.emit(debris);
+
+    // Rise out of the ground; returning after this is the moment of the hit.
+    await this.ctx.tweens.add(200, (v) => (eruption.scale.y = v), easeOutCubic);
+
+    // Sink away without making `play` wait; destroy only once the sink has finished.
+    void this.ctx.tweens
+      .add(300, (v) => {
+        eruption.scale.y = 1 - v;
+        eruption.alpha = 1 - v;
+      })
+      .then(() => eruption.destroy());
+  }
+
+  /** Fly one shape from `from` to `to`; resolves when it lands. */
+  private async volley(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
+    const from = caster.handPoint();
+    const flights = volleyShots(VOLLEY_COUNT, target.center()).map(async (shot) => {
+      await this.ctx.tweens.add(shot.delayMs, () => {});
+      await this.flyTo(vfx, caster.facing, from, shot.to, 0.6);
+    });
+    await flights[0]; // resolve when the first shot lands → play() runs onHit once
+  }
+
+  private async flyTo(vfx: VfxDef, facing: 1 | -1, from: Point, to: Point, size = 1): Promise<void> {
+    const shot = this.makeProjectile(vfx, facing);
+    shot.scale.x *= size;
+    shot.scale.y *= size;
+    shot.position.set(from.x, from.y);
+    this.ctx.layer.addChild(shot);
+    await this.ctx.tweens.add(
+      vfx.travelMs,
+      (v) => {
+        shot.x = from.x + (to.x - from.x) * v;
+        shot.y = from.y + (to.y - from.y) * v;
+        if (vfx.spin) shot.rotation = v * Math.PI * 6 * facing;
+        this.trail(vfx, shot.x, shot.y);
+      },
+      easeInQuad,
+    );
+    shot.destroy();
+  }
+
+  /**
+   * Melee signature: the jutsu forms in the caster's hand, they run at the target and resolve at contact
+   * (so `play` applies the hit right then), then run back home on their own.
+   */
+  private async rush(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
+    const release = caster.hold(this.makeProjectile(vfx, caster.facing));
+    await this.ctx.tweens.add(RUSH_CHARGE_MS, () => {}); // let it form before running
+    const offset = rushOffset(caster.x, target.x, caster.facing);
+    await caster.dash(offset, vfx.travelMs, easeInQuad, () => {
+      const hand = caster.handPoint();
+      this.trail(vfx, hand.x, hand.y);
+    });
+    release(); // spent on contact; the impact burst takes its place
+    void caster.dash(0, RUSH_RETURN_MS, easeOutCubic);
+  }
 
   /** Start the lunge, and launch partway into it. */
   private async windUp(caster: Fighter): Promise<void> {
@@ -74,22 +186,7 @@ export class VfxPlayer {
   }
 
   private async projectile(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
-    const from = caster.handPoint();
-    const to = target.center();
-    const shot = this.makeProjectile(vfx, caster.facing);
-    shot.position.set(from.x, from.y);
-    this.ctx.layer.addChild(shot);
-    await this.ctx.tweens.add(
-      vfx.travelMs,
-      (v) => {
-        shot.x = from.x + (to.x - from.x) * v;
-        shot.y = from.y + (to.y - from.y) * v;
-        if (vfx.spin) shot.rotation = v * Math.PI * 6 * caster.facing;
-        this.trail(vfx, shot.x, shot.y);
-      },
-      easeInQuad,
-    );
-    shot.destroy();
+    await this.flyTo(vfx, caster.facing, caster.handPoint(), target.center());
   }
 
   /** The fx PNG if one was found, else the drawn shape. */

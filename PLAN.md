@@ -1,0 +1,151 @@
+# Plan
+
+What's done, what's next, and what's parked. Details of how things work live in ARCHITECTURE.md; this file is only the to-do list.
+
+## Arena effects (VFX)
+
+| Step | What                              | Status                         |
+| ---- | --------------------------------- | ------------------------------ |
+| 1    | Element effects                   | ✅ Done                        |
+| 2    | Hits land                         | ✅ Done                        |
+| 3    | Animation director (HP at impact) | ✅ Done                        |
+| 4    | Sign bubbles                      | ✅ Done — manual check pending |
+| 5    | Sound                             | ⏸ Skipped for now              |
+| 6    | Fusion and signature visuals      | ⬜ Next                        |
+
+### 1. Element effects ✅
+
+- `vfx/registry.ts` (`resolveVfx`) picks a look per jutsu: element defaults, then per-effect entries.
+  - Fire: fireball with embers and a burst.
+  - Wind: crescent slashes.
+  - Lightning: zig-zag bolt and a screen flash.
+  - Water: water ball with droplets and a splash.
+  - Earth: spinning rock with dust.
+  - None: chakra orb.
+  - Per-effect entries: kunai, shuriken, clone, substitution, water wall and earth wall.
+- `pixi/VfxPlayer.ts` plays the motions, trails and impacts; `pixi/Particles.ts` is the particle system (capped at 300 particles).
+- Optional effect art: `art-private/fx/<effect>.png`, then `art/fx/<effect>.png`, replaces the drawn shapes. It's preloaded during the countdown.
+
+### 2. Hits land ✅
+
+- On impact the target flashes, shakes and gets knocked back, and a damage popup appears.
+- The screen shakes, more for counters and for big hits (60 damage or more).
+- Reduced-motion users get lighter effects.
+
+### 3. Animation director ✅
+
+- `game/hpDirector.ts` holds the target's displayed HP from the cast until the arena reports the impact.
+  - If no impact is reported, it releases after 1.2 s.
+  - Story battles only; dojo HP updates instantly.
+- Every HP display reads `shownHp(state, side)`.
+- Projectiles, slashes and bolts launch after a 120 ms wind-up lunge.
+
+### 4. Sign bubbles ✅
+
+- Romaji bubbles appear above each fighter: blue for the player, red for the opponent.
+- When the jutsu fires, the row bursts upward. When the sequence times out, it fades.
+- Manual check by the user is pending.
+- Possible tweak: cap the opponent's row, which can reach 8 bubbles when the bot weaves a wrong sign and keeps going.
+
+### 5. Sound ⏸ (skipped for now)
+
+When picked up again:
+
+- Sound effects first, music later.
+- Use Howler.js.
+- Audio files: `art-private/sfx/` or `art/sfx/`, found with the same `assetProbe` lookup as the art.
+- Sounds for sign lock-in, cast, the hit for each element, guard, KO, countdown and "Start!".
+- A volume or mute setting, remembered in localStorage.
+
+### 6. Fusion and signature visuals ⬜ (next)
+
+**Goal:** each of the 6 fusions and the 10 character signature jutsus is recognizable (the Academy Ninja's kunai, shuriken and substitution already have their own) at a glance. Big moves get a build-up, so they feel different from a kunai.
+
+**Today:** signatures fall back to their element default (for example, Rasengan is a plain chakra orb). Fusions are the element default drawn 1.4× bigger. The arena doesn't know which two jutsus a fusion came from: the server sends `fusedFrom`, but `ArenaEffect` drops it.
+
+#### Tiers (what gets a build-up)
+
+| Tier                   | Which jutsus                                  | Build-up before the motion                                                                        |
+| ---------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Basic                  | Kunai, shuriken, common element jutsus, walls | None (today's 120 ms wind-up)                                                                     |
+| Signature              | A character's own jutsu with power ≥ 45       | ~350 ms: chakra gathers in the caster's hand, the backdrop dims slightly, a name banner slides in |
+| Fusion                 | Any fusion result                             | ~450 ms: two orbs in the parents' element colors spiral together at the hand, then the banner     |
+| Weak signature, Fizzle | Kage Bunshin, Fizzle                          | Banner only                                                                                       |
+
+The banner shows the romaji with the English name under it, for example "Rasengan / Spiraling Sphere". It's skipped under reduced motion.
+
+#### New building blocks (shared, reused across jutsus)
+
+- **Motions:**
+  - `rush`: the caster dashes to the target carrying the effect in their hand, hits, then hops back. Used by Rasengan, Chidori and Raikiri.
+  - `volley`: 3–5 small projectiles fanned out and staggered. Used by Hosenka and Ice Storm.
+  - `ground`: an eruption under the target, with nothing flying across. Used by Sabaku Kyū, Sabaku Sōsō, Tsūga and Lava Burst.
+  - `wave`: a wall of water or mud rolling along the ground. Used by Shock Wave and Mud Flow.
+  - `vortex`: a spinning column travelling along the ground. Used by Firestorm.
+  - `shockwave`: a ground slam whose cracks race toward the target. Used by Ōka Shōten.
+- **Shapes:**
+  - `spiral`: a swirling orb (Rasengan).
+  - `windShuriken`: a big spinning ring (Rasenshuriken).
+  - `shard`: ice.
+  - `sandHand`: Gaara.
+- **Impacts:**
+  - `dome`: an expanding sphere (Rasenshuriken).
+  - `implode`: sand squeezes in, then bursts (Sōsō).
+  - `frost`.
+  - `steam`.
+  - `arcs`: crackling lightning that lingers briefly.
+
+#### Signature looks
+
+| Character | Jutsu         | Look                                                                                              |
+| --------- | ------------- | ------------------------------------------------------------------------------------------------- |
+| Naruto    | Rasengan      | `rush` with a blue `spiral` in hand; grinding spiral particles on contact, big knockback          |
+| Naruto    | Kage Bunshin  | Upgraded `clone`: 3 ghosts fan out (today: 1)                                                     |
+| Naruto    | Rasenshuriken | Build-up, then a large `windShuriken` projectile; impact `dome` with wind streaks, heaviest shake |
+| Sasuke    | Chidori       | `rush` with crackling lightning in hand and arcs along the dash path; `flash` impact              |
+| Sasuke    | Hōsenka       | `volley` of 5 small fireballs                                                                     |
+| Kakashi   | Raikiri       | Like Chidori but white-blue and sharper: a single slash streak, brighter flash                    |
+| Kakashi   | Tsūga         | `ground`: ninja hounds burst up under the target (placeholder: earth spikes), dust                |
+| Gaara     | Sabaku Kyū    | `ground`: sand rises around the target and closes                                                 |
+| Gaara     | Sabaku Sōsō   | Sabaku Kyū, then an `implode` squeeze, a big dust burst and heavy shake                           |
+| Sakura    | Ōka Shōten    | Caster leaps and punches the ground, `shockwave` cracks run to the target, rocks fly up           |
+
+#### Fusion looks
+
+All fusions open with the merge build-up (two parent-colored orbs spiral together).
+
+| Fusion     | Elements          | Look                                                                                              |
+| ---------- | ----------------- | ------------------------------------------------------------------------------------------------- |
+| Firestorm  | Fire + wind       | `vortex`: a spinning fire tornado crosses the ground, embers                                      |
+| Shock Wave | Water + lightning | `wave` of water with lightning `arcs` riding on it                                                |
+| Mud Flow   | Water + earth     | Brown `wave`, droplets and dust on impact                                                         |
+| Lava Burst | Earth + fire      | `ground` eruption of orange rock under the target, embers and glow                                |
+| Ice Storm  | Wind + water      | `volley` of ice `shard`s, `frost` impact                                                          |
+| Fizzle     | Fire + water      | The orbs meet and puff into `steam` at the caster with a gray "Fizzle…" banner; nothing is thrown |
+
+#### Plumbing
+
+- Pass `fusedFrom` through `bindSocket` to `ArenaEffect`, so the merge build-up knows the parent colors.
+- `resolveVfx` adds a `tier` and the new motion, shape and impact fields. Effect entries are keyed by the jutsu's `effect` id, as today.
+- Raise the HP director's failsafe from 1.2 s to about 2 s, because a build-up plus a rush is longer. Normally HP still drops at the reported impact.
+- Art: `art-private/fx/<effect>.png` replaces the drawn shape as today, for example `rasengan.png` or `ice_storm.png`.
+- A data-driven test: every jutsu in the shared data must resolve to its own entry or a deliberate element default, so a new jutsu can't silently turn into a plain orb.
+
+#### Dev VFX gallery
+
+A dev-only panel in the battle screen, next to "DEV: SKIP BATTLE", with a button for each jutsu. A button plays that jutsu's effect from either side without fighting, so every look can be checked by hand in a few seconds. It isn't included in production builds.
+
+#### Order (each slice is tested and checked in the browser before the next)
+
+1. **6a. Plumbing and gallery:** `fusedFrom` in effects, tiers, the build-up (charge, dim, banner), the dev gallery, the coverage test and the failsafe change.
+2. **6b. Shared motions:** `rush`, `volley`, `ground`, `wave`, `vortex`, `shockwave`, and the new shapes and impacts.
+3. **6c. Signatures:** the 10 entries above, built from 6b.
+4. **6d. Fusions:** the merge build-up and the 6 looks.
+
+## Later roadmap (not started)
+
+- **Webcam recognition, stage A:** MediaPipe hand landmarks feeding a small landmark classifier, which replaces the keyboard fallback.
+- **Accounts and progress in Postgres:** story progress moves from localStorage to the database.
+- **Codex:** a browsable list of jutsus, signs and fusions.
+- **PvP duels:** human against human, using the StoryBattle room shape.
+- **CD:** not needed yet. CI (GitHub Actions) is in place.

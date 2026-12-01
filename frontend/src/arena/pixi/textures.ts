@@ -1,29 +1,14 @@
-// Loads arena images, skipping files that don't exist (Vite answers missing public files with index.html,
-// so we check the content type first instead of letting Pixi fail on HTML).
+// Loads arena images, skipping files that don't exist. Two caches work together:
+//   1. assetProbe — "does this file exist?" (once per URL per page load)
+//   2. PixiJS Assets — the loaded image itself, reused by later battles
 import { Assets, type Texture } from "pixi.js";
-import { SPRITE_STATES, backgroundCandidates, spriteCandidates, type SpriteState } from "../sprites";
-
-/**
- * Each URL is checked once per page load (states fall back to idle, so idle.png would otherwise be
- * checked four times per battle). Reload the page after adding images.
- */
-const imageChecks = new Map<string, Promise<boolean>>();
-
-function isImage(url: string): Promise<boolean> {
-  let check = imageChecks.get(url);
-  if (!check) {
-    check = fetch(url, { method: "HEAD" })
-      .then((res) => res.ok && (res.headers.get("content-type") ?? "").startsWith("image/"))
-      .catch(() => false);
-    imageChecks.set(url, check);
-  }
-  return check;
-}
+import { isAvailable } from "../assetProbe";
+import { SPRITE_STATES, backgroundCandidates, fxCandidates, spriteCandidates, type SpriteState } from "../sprites";
 
 /** The first candidate that exists and loads, or null. */
 export async function loadFirstTexture(urls: readonly string[]): Promise<Texture | null> {
   for (const url of urls) {
-    if (!(await isImage(url))) continue;
+    if (!(await isAvailable(url, "image/"))) continue;
     try {
       return await Assets.load<Texture>(url);
     } catch {
@@ -47,4 +32,15 @@ export async function loadFighterTextures(characterId: string): Promise<FighterT
 
 export function loadBackgroundTexture(name?: string): Promise<Texture | null> {
   return loadFirstTexture(backgroundCandidates(name));
+}
+
+/** Optional effect images by art key (e.g. "kunai" → art-private/fx/kunai.png). Missing keys are left out. */
+export async function loadFxTextures(artKeys: Iterable<string>): Promise<Map<string, Texture>> {
+  const unique = [...new Set(artKeys)];
+  const entries = await Promise.all(
+    unique.map(async (key) => [key, await loadFirstTexture(fxCandidates(key))] as const),
+  );
+  const textures = new Map<string, Texture>();
+  for (const [key, texture] of entries) if (texture) textures.set(key, texture);
+  return textures;
 }

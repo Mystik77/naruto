@@ -21,6 +21,9 @@ export type CameraStatus = "starting" | "on" | "off" | "error";
 
 export const MAX_LOG_ENTRIES = 50;
 
+/** Whose HP: the player's own, or the story opponent's. */
+export type HpSide = "me" | "opponent";
+
 export interface GameState {
   online: boolean;
   playerId: string | null;
@@ -32,6 +35,8 @@ export interface GameState {
   sequence: readonly Sign[];
   /** performance.now() of the last sign. */
   lastSignAt: number;
+  /** The full sequence of the player's last cast request (its final sign never sits in `sequence`). */
+  castSigns: readonly Sign[];
   /** Newest first. */
   log: readonly LogEntry[];
   camera: CameraStatus;
@@ -48,6 +53,11 @@ export interface GameState {
   opponentLastSignAt: number;
   /** Story battle: visual effects currently playing in the 2D arena. */
   effects: readonly ArenaEffect[];
+  /**
+   * HP to show instead of the server value while a hit is still flying (see game/hpDirector.ts).
+   * null = show the server value. Read HP through `shownHp(...)`.
+   */
+  heldHp: { me: number | null; opponent: number | null };
 }
 
 export interface GameActions {
@@ -57,6 +67,8 @@ export interface GameActions {
   setCharacter(character: Character): void;
   setSnapshot(snapshot: PlayerSnapshot): void;
   setSequence(sequence: readonly Sign[], lastSignAt: number): void;
+  /** The sequence matched a jutsu: remember it in `castSigns` and start a fresh one. */
+  completeSequence(signs: readonly Sign[], now: number): void;
   /** Clears the sequence if it timed out. */
   expireSequence(now: number): void;
   addLog(text: string, kind?: LogKind): void;
@@ -72,6 +84,7 @@ export interface GameActions {
   setOpponent(opponent: PlayerSnapshot | null): void;
   addOpponentSign(sign: Sign, now: number): void;
   clearOpponentSequence(): void;
+  setHeldHp(side: HpSide, hp: number | null): void;
   /** Queue an arena effect (id is assigned here). Keeps at most MAX_EFFECTS. */
   addEffect(effect: Omit<ArenaEffect, "id">): void;
   removeEffect(id: number): void;
@@ -92,6 +105,7 @@ export function createGameStore(): GameStoreApi {
     snapshot: null,
     sequence: [],
     lastSignAt: 0,
+    castSigns: [],
     log: [],
     camera: "starting",
     cameraError: null,
@@ -101,6 +115,7 @@ export function createGameStore(): GameStoreApi {
     opponent: null,
     opponentSequence: [],
     opponentLastSignAt: 0,
+    heldHp: { me: null, opponent: null },
     effects: [],
 
     setOnline: (online) => set({ online }),
@@ -108,6 +123,7 @@ export function createGameStore(): GameStoreApi {
     setCharacter: (character) => set({ character, sequence: [] }),
     setSnapshot: (snapshot) => set({ snapshot }),
     setSequence: (sequence, lastSignAt) => set({ sequence, lastSignAt }),
+    completeSequence: (signs, now) => set({ sequence: [], lastSignAt: now, castSigns: signs }),
     expireSequence: (now) => {
       const { sequence, lastSignAt, opponentSequence, opponentLastSignAt } = get();
       if (sequence.length && isSequenceExpired(lastSignAt, now)) set({ sequence: [] });
@@ -136,6 +152,7 @@ export function createGameStore(): GameStoreApi {
         opponentLastSignAt: now,
       })),
     clearOpponentSequence: () => set({ opponentSequence: [] }),
+    setHeldHp: (side, hp) => set((st) => ({ heldHp: { ...st.heldHp, [side]: hp } })),
     addEffect: (effect) =>
       set((s) => ({ effects: [...s.effects, { ...effect, id: nextEffectId++ }].slice(-MAX_EFFECTS) })),
     removeEffect: (id) => set((s) => ({ effects: s.effects.filter((e) => e.id !== id) })),
@@ -148,4 +165,11 @@ export const gameStore = createGameStore();
 /** React hook: `const hp = useGame((s) => s.snapshot?.hp ?? 0)`. Select primitives or stable references. */
 export function useGame<T>(selector: (state: GameStore) => T): T {
   return useStore(gameStore, selector);
+}
+
+/** HP to display for a side: held value while a hit is in flight, else the server value. */
+export function shownHp(state: GameState, side: HpSide): number | null {
+  const held = state.heldHp[side];
+  if (held !== null) return held;
+  return side === "me" ? (state.snapshot?.hp ?? null) : (state.opponent?.hp ?? null);
 }

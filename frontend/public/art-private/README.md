@@ -21,7 +21,14 @@ art-private/
     hurt.png
   backgrounds/
     dojo.png        ← optional arena background, ideally 1360×560 (any 17:7 image works)
+  fx/               ← optional effect images, named after the jutsu's `effect` key
+    kunai.png       ← Kunai Throw
+    shuriken.png    ← Shuriken Barrage (spins while flying)
+    fireball.png    ← Fireball … (any jutsu: see `effect` in shared/src/data/)
 ```
+
+Effect images: transparent PNG, **pointing right** (the opponent's are mirrored), any size — they're scaled
+to ~36 px tall. Without one, the effect is drawn in code in its element's color.
 
 ## Rules for character images
 

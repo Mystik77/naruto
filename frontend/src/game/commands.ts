@@ -41,7 +41,7 @@ export function createCommands(store: GameStoreApi, socket: Emitter): Commands {
       const jutsu = matchJutsu(next, (j) => canUseJutsu(character, j));
       if (jutsu) {
         socket.emit("castRequest", { jutsuId: jutsu.id });
-        s().setSequence([], now);
+        s().completeSequence(next, now);
       } else {
         s().setSequence(next, now);
       }

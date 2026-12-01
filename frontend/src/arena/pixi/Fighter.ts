@@ -48,6 +48,22 @@ export class Fighter {
     return { x: this.opts.x, y: this.opts.groundY - this.opts.height * 0.4 };
   }
 
+  /** Resting x position on the ground. */
+  get x(): number {
+    return this.opts.x;
+  }
+
+  get groundY(): number {
+    return this.opts.groundY;
+  }
+
+  /** Briefly fade out and back in (Substitution's swap). */
+  async blink(durationMs = 600): Promise<void> {
+    if (this.knockedOut) return;
+    await this.opts.tweens.add(durationMs, (v) => (this.view.alpha = 0.25 + 0.75 * Math.abs(1 - 2 * v)));
+    if (!this.knockedOut) this.view.alpha = 1;
+  }
+
   /** Swap the placeholder for PNG art (no-op if there's no idle image). */
   setTextures(textures: FighterTextures): void {
     if (!textures.idle) return;

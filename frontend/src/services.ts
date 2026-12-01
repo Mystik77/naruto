@@ -1,6 +1,7 @@
 // App-wide singletons that live outside React, and the function that wires them together.
 import { Webcam } from "./camera/webcam";
 import { createCommands } from "./game/commands";
+import { createHpDirector } from "./game/hpDirector";
 import { createStoryCommands } from "./game/storyCommands";
 import { createKeyboardSignSource } from "./input/keyboard";
 import { bindShortcuts } from "./input/shortcuts";
@@ -15,6 +16,8 @@ export const socket = createSocket();
 export const webcam = new Webcam(gameStore);
 export const commands = createCommands(gameStore, socket);
 export const story = createStoryCommands(gameStore);
+/** HP drops when the hit lands in the arena (fed by bindSocket and PixiArena). */
+export const hpDirector = createHpDirector(gameStore);
 
 const SEQUENCE_EXPIRY_CHECK_MS = 250;
 /** Let the final hit (and the target falling over) play before leaving the battle screen. */
@@ -23,6 +26,7 @@ const BATTLE_END_DELAY_MS = 1200;
 /** Start everything. Called once from main.tsx, before React renders. */
 export function startGame(): () => void {
   bindSocket(socket, gameStore, {
+    director: hpDirector,
     onBattleEnded: (won) => setTimeout(() => story.finishBattle(won), BATTLE_END_DELAY_MS),
   });
   // Entering / leaving the battle screen starts / leaves the server-side battle.

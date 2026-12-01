@@ -3,24 +3,34 @@
 //
 // Intro: a 3-2-1 countdown plays over the empty backdrop while all art loads (art-private → art →
 // placeholder). Fighters appear only once their art is known, then "Start!" and `onStart` fires.
+import { CHARACTER_BY_ID, FUSED_JUTSUS, jutsusFor, type Sign } from "@naruto/shared";
 import { Application, Container, Graphics, Sprite, Text, type Texture } from "pixi.js";
 import type { ArenaEffect } from "../effects";
-import { Tweens, easeInQuad, easeOutCubic, linear } from "../tween";
+import { Tweens, easeOutCubic, linear } from "../tween";
+import { resolveVfx } from "../vfx/registry";
 import { Fighter } from "./Fighter";
+import { Particles } from "./Particles";
+import { SignBubbles, type RowEnd } from "./SignBubbles";
 import { drawBackdrop, drawDummy, drawNinja, paletteFor } from "./placeholders";
-import { loadBackgroundTexture, loadFighterTextures, type FighterTextures } from "./textures";
+import { loadBackgroundTexture, loadFighterTextures, loadFxTextures, type FighterTextures } from "./textures";
+import { VfxPlayer } from "./VfxPlayer";
 
 export const SCENE_WIDTH = 680;
 export const SCENE_HEIGHT = 280;
 const GROUND_Y = 232;
 const FIGHTER_HEIGHT = 150;
-const PROJECTILE_MS = 380;
+/** Max live particles (keeps rendering light for webcam recognition later). */
+const MAX_PARTICLES = 300;
+/** Big hits (power ≥ this) shake harder. */
+const BIG_HIT = 60;
 
 /** Countdown steps, one per second; art loads meanwhile. */
 export const COUNTDOWN = ["3", "2", "1"] as const;
 const COUNTDOWN_STEP_MS = 1000;
 /** If art is still loading after the countdown, wait at most this long before using placeholders. */
 const ART_WAIT_LIMIT_MS = 5000;
+
+type Side = "me" | "opponent";
 
 export interface ArenaSceneOptions {
   /** Character id for the player's art (null = placeholder ninja). */
@@ -31,16 +41,26 @@ export interface ArenaSceneOptions {
   opponentIsDummy: boolean;
   /** Called once, when the countdown ends and the fight should start. */
   onStart?: () => void;
+  /** A damaging hit visibly lands on `target` (drives when the HP bar drops). */
+  onImpact?: (target: "me" | "opponent") => void;
 }
 
 interface LoadedArt {
   background: Texture | null;
   player: FighterTextures;
   opponent: FighterTextures;
+  /** Optional effect PNGs by art key. */
+  fx: Map<string, Texture>;
 }
+
+/** Honor the OS "reduce motion" setting: no shake/flash, fewer particles. */
+const reducedMotion = (): boolean =>
+  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export class ArenaScene {
   private readonly tweens = new Tweens();
+  /** Everything that shakes (backdrop, fighters, effects, HP bar); the overlay (countdown, flash) stays still. */
+  private readonly world = new Container();
   private readonly bg = new Container();
   private readonly fighters = new Container();
   private readonly fx = new Container();
@@ -48,17 +68,32 @@ export class ArenaScene {
   private readonly overlay = new Container();
   private player: Fighter | null = null;
   private opponent: Fighter | null = null;
+  private signRows: Record<Side, SignBubbles> | null = null;
   private readonly hpBar = new Graphics();
   private readonly hpText: Text;
   private pendingOpponentHp: { hp: number; maxHp: number } | null = null;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  private readonly particles: Particles;
+  private readonly vfx: VfxPlayer;
+  private readonly calm = reducedMotion();
   private destroyed = false;
 
   private constructor(
     private readonly app: Application,
     private readonly opts: ArenaSceneOptions,
   ) {
-    app.stage.addChild(this.bg, this.fighters, this.fx, this.ui, this.overlay);
+    this.world.addChild(this.bg, this.fighters, this.fx, this.ui);
+    app.stage.addChild(this.world, this.overlay);
+
+    this.particles = new Particles(app.renderer, MAX_PARTICLES, this.calm ? 0.35 : 1);
+    this.fx.addChild(this.particles.view);
+    this.vfx = new VfxPlayer({
+      layer: this.fx,
+      tweens: this.tweens,
+      particles: this.particles,
+      shake: (px, ms) => this.shake(px, ms),
+      flash: (color) => this.flash(color),
+    });
 
     const name = new Text({
       text: opts.opponentName,
@@ -77,6 +112,7 @@ export class ArenaScene {
 
     app.ticker.add((ticker) => {
       this.tweens.update(ticker.deltaMS);
+      this.particles.update(ticker.deltaMS);
       const now = performance.now();
       this.player?.update(now);
       this.opponent?.update(now);
@@ -121,22 +157,30 @@ export class ArenaScene {
     if (hp <= 0 && maxHp > 0) void this.player?.ko();
   }
 
+  /** The signs `side` has woven so far; when the row empties it releases (cast) or fades (timed out). */
+  setSigns(side: Side, signs: readonly Sign[], end: RowEnd = "fade"): void {
+    if (!this.destroyed) this.signRows?.[side].set(signs, end);
+  }
+
+  /** Show a completed sequence and release it (the player's final sign never reaches `sequence`). */
+  releaseSigns(side: Side, signs: readonly Sign[]): void {
+    if (!this.destroyed) this.signRows?.[side].flashAndRelease(signs);
+  }
+
   /** Animate one cast from the server (nothing can be cast during the countdown). */
   playEffect(effect: ArenaEffect): void {
     if (this.destroyed || !this.player || !this.opponent) return;
     const caster = effect.from === "me" ? this.player : this.opponent;
     const target = effect.from === "me" ? this.opponent : this.player;
 
-    if (effect.kind === "guard") {
-      void this.guardBubble(caster);
-      return;
-    }
-    if (effect.kind === "clone") {
-      void caster.ghost(this.fx);
-      return;
-    }
-    void caster.attack();
-    void this.projectile(effect, caster, target);
+    const vfx = resolveVfx(effect.jutsuId);
+    void this.vfx.play(vfx, caster, target, () => {
+      if (this.destroyed || effect.damage <= 0) return;
+      this.opts.onImpact?.(effect.from === "me" ? "opponent" : "me");
+      void target.hurt();
+      void this.damagePopup(effect, target.center());
+      this.shake(vfx.shake * (effect.damage >= BIG_HIT ? 1.5 : 1), 260);
+    });
   }
 
   destroy(): void {
@@ -145,6 +189,7 @@ export class ArenaScene {
     for (const t of this.timers) clearTimeout(t);
     this.timers.clear();
     this.tweens.clear();
+    this.particles.destroy();
     this.app.destroy(true, { children: true });
   }
 
@@ -167,24 +212,36 @@ export class ArenaScene {
     }
     if (this.destroyed) return;
 
-    this.reveal(loaded ?? { background: null, player: {}, opponent: {} });
+    this.reveal(loaded ?? { background: null, player: {}, opponent: {}, fx: new Map() });
     void this.flashText("Start!", 0xf07a1a, 800);
     this.opts.onStart?.();
   }
 
   private async loadArt(): Promise<LoadedArt> {
     const { playerCharacterId, opponentArtId } = this.opts;
-    const [background, player, opponent] = await Promise.all([
+    const [background, player, opponent, fx] = await Promise.all([
       loadBackgroundTexture(),
       playerCharacterId ? loadFighterTextures(playerCharacterId) : Promise.resolve({}),
       loadFighterTextures(opponentArtId),
+      loadFxTextures(this.possibleArtKeys()),
     ]);
-    return { background, player, opponent };
+    return { background, player, opponent, fx };
+  }
+
+  /** Effect art keys for everything either fighter could cast (incl. fusions) — preloaded with the countdown. */
+  private possibleArtKeys(): string[] {
+    const ids = [this.opts.playerCharacterId, this.opts.opponentArtId];
+    const jutsus = ids.flatMap((id) => {
+      const character = id ? CHARACTER_BY_ID.get(id) : undefined;
+      return character ? jutsusFor(character) : [];
+    });
+    return [...jutsus, ...FUSED_JUTSUS].map((j) => resolveVfx(j.id).artKey);
   }
 
   /** Build the scene with whatever art was found (placeholders for the rest). */
   private reveal(art: LoadedArt): void {
     const { opts } = this;
+    this.vfx.setTextures(art.fx);
     if (art.background) {
       const sprite = new Sprite(art.background);
       sprite.width = SCENE_WIDTH;
@@ -210,6 +267,21 @@ export class ArenaScene {
       placeholder: opts.opponentIsDummy ? drawDummy() : drawNinja(paletteFor(opts.opponentArtId)),
       tweens: this.tweens,
     });
+    const bubbles = (x: number, y: number, color: number) =>
+      new SignBubbles({
+        layer: this.ui,
+        tweens: this.tweens,
+        x,
+        y,
+        minX: 8,
+        maxX: SCENE_WIDTH - 8,
+        color,
+        calm: this.calm,
+      });
+    this.signRows = {
+      me: bubbles(130, GROUND_Y - FIGHTER_HEIGHT - 18, 0x6fb3ff),
+      opponent: bubbles(540, 52, 0xe5533d), // above the opponent's name + HP bar
+    };
     this.player.setTextures(art.player);
     this.opponent.setTextures(art.opponent);
     this.fighters.addChild(this.player.view, this.opponent.view);
@@ -263,58 +335,23 @@ export class ArenaScene {
 
   // ---- effects ----
 
-  private async projectile(effect: ArenaEffect, caster: Fighter, target: Fighter): Promise<void> {
-    const from = caster.handPoint();
-    const to = target.center();
-    const shot = this.drawProjectile(effect.kind, caster.facing);
-    shot.position.set(from.x, from.y);
-    this.fx.addChild(shot);
-
-    await this.tweens.add(
-      PROJECTILE_MS,
-      (v) => {
-        shot.x = from.x + (to.x - from.x) * v;
-        shot.y = from.y + (to.y - from.y) * v;
-        if (effect.kind === "shuriken") shot.rotation = v * Math.PI * 6;
-      },
-      easeInQuad,
-    );
-    shot.destroy();
-    if (this.destroyed || effect.damage <= 0) return;
-
-    void target.hurt();
-    void this.impact(to);
-    void this.damagePopup(effect, to);
+  /** Shake the world (not the countdown overlay). Skipped for reduced motion. */
+  private async shake(px: number, durationMs: number): Promise<void> {
+    if (this.calm || px <= 0) return;
+    await this.tweens.add(durationMs, (v) => {
+      const strength = px * (1 - v);
+      this.world.position.set((Math.random() - 0.5) * 2 * strength, (Math.random() - 0.5) * 2 * strength);
+    });
+    this.world.position.set(0, 0);
   }
 
-  private drawProjectile(kind: ArenaEffect["kind"], facing: 1 | -1): Graphics {
-    const g = new Graphics();
-    if (kind === "kunai") {
-      g.poly([0, -4, 26, -2, 34, 0, 26, 2, 0, 4]).fill(0xc9d4dd);
-      g.rect(-10, -2, 12, 4).fill(0x3a2a22);
-    } else if (kind === "shuriken") {
-      g.poly([0, -12, 4, -4, 12, 0, 4, 4, 0, 12, -4, 4, -12, 0, -4, -4]).fill(0xc9d4dd);
-      g.circle(0, 0, 2.5).fill(0x2b1e2f);
-    } else {
-      g.circle(0, 0, 14).fill({ color: 0x3aa0ff, alpha: 0.5 });
-      g.circle(0, 0, 8).fill(0xbfe0ff);
-    }
-    g.scale.x = facing;
-    return g;
-  }
-
-  private async impact(at: { x: number; y: number }): Promise<void> {
-    const flash = new Graphics().circle(0, 0, 22).fill(0xfce3a8);
-    flash.position.set(at.x, at.y);
-    this.fx.addChild(flash);
-    await this.tweens.add(
-      320,
-      (v) => {
-        flash.scale.set(0.3 + 1.4 * v);
-        flash.alpha = 0.95 * (1 - v);
-      },
-      easeOutCubic,
-    );
+  /** A quick full-scene color flash (lightning). Skipped for reduced motion. */
+  private async flash(color: number): Promise<void> {
+    if (this.calm) return;
+    const flash = new Graphics().rect(0, 0, SCENE_WIDTH, SCENE_HEIGHT).fill(color);
+    flash.alpha = 0.35;
+    this.overlay.addChild(flash);
+    await this.tweens.add(180, (v) => (flash.alpha = 0.35 * (1 - v)), easeOutCubic);
     flash.destroy();
   }
 
@@ -336,24 +373,5 @@ export class ArenaScene {
       linear,
     );
     text.destroy();
-  }
-
-  private async guardBubble(fighter: Fighter): Promise<void> {
-    const c = fighter.center();
-    const bubble = new Graphics()
-      .circle(0, 0, 62)
-      .fill({ color: 0x8a6a4a, alpha: 0.25 })
-      .stroke({ width: 3, color: 0xc9a66b });
-    bubble.position.set(c.x, c.y);
-    this.fx.addChild(bubble);
-    await this.tweens.add(
-      1100,
-      (v) => {
-        bubble.scale.set(0.8 + 0.35 * v);
-        bubble.alpha = 0.9 * (1 - v);
-      },
-      easeOutCubic,
-    );
-    bubble.destroy();
   }
 }

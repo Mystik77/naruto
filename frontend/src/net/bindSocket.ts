@@ -1,7 +1,7 @@
 // Server → client: every server event updates the store (and the log). Nothing else listens to the socket.
 import { BOT_PLAYER_ID, STAGE_BY_ID, opponentName } from "@naruto/shared";
-import { effectKind } from "../arena/effects";
 import { castRejectedMessage, castResolvedMessage, damagedMessage, signRejectedMessage } from "../game/messages";
+import type { HpDirector } from "../game/hpDirector";
 import type { GameStoreApi } from "../store/gameStore";
 import type { GameSocket } from "./socket";
 
@@ -13,6 +13,8 @@ export interface BindSocketOptions {
   onBattleEnded?: (won: boolean) => void;
   /** Clock for the opponent's sign trail (performance.now in the app). */
   now?: () => number;
+  /** Holds the target's displayed HP until the arena shows the hit landing (story battles). */
+  director?: Pick<HpDirector, "onCast" | "reset">;
 }
 
 export function bindSocket(socket: BindableSocket, store: GameStoreApi, opts: BindSocketOptions = {}): void {
@@ -51,8 +53,10 @@ export function bindSocket(socket: BindableSocket, store: GameStoreApi, opts: Bi
     s().addLog(castResolvedMessage(p, socket.id, otherName()), p.playerId === BOT_PLAYER_ID ? "bad" : "ok");
     // In a story battle, the 2D arena animates every cast.
     if (s().screen.name === "battle") {
+      // Sent before the new HP, so the target's bar is frozen before it would drop.
+      opts.director?.onCast(p.playerId === BOT_PLAYER_ID ? "me" : "opponent", p.damage);
       s().addEffect({
-        kind: effectKind(p.jutsuId),
+        jutsuId: p.jutsuId,
         from: p.playerId === BOT_PLAYER_ID ? "opponent" : "me",
         damage: p.damage,
         counter: p.counter ?? false,
@@ -64,6 +68,7 @@ export function bindSocket(socket: BindableSocket, store: GameStoreApi, opts: Bi
 
   // ---- Story battles ----
   socket.on("battleStarted", ({ opponent }) => {
+    opts.director?.reset();
     s().setOpponent(null); // clear the previous battle's trail
     s().setOpponent(opponent);
     s().addLog(`Fight! vs ${otherName()}`);

@@ -169,7 +169,21 @@ describe("bindSocket: arena effects", () => {
     store.getState().navigate({ name: "battle", stageId: "ch1-1" });
     serverSends("castResolved", { playerId: "me", jutsuId: "kunai_throw", damage: 15, serverTs: 0, counter: true });
     expect(store.getState().effects).toMatchObject([
-      { kind: "kunai", from: "me", damage: 15, counter: true, guarded: false },
+      { jutsuId: "kunai_throw", from: "me", damage: 15, counter: true, guarded: false },
     ]);
+  });
+  it("tells the HP director who each hit is for, and resets it on a new battle", () => {
+    const calls: string[] = [];
+    const director = {
+      onCast: (target: string, damage: number) => calls.push(`${target}:${damage}`),
+      reset: () => calls.push("reset"),
+    };
+    const fake = { id: "me", on: (e: string, fn: Handler) => handlers.set(e, fn), emit: () => {} };
+    bindSocket(fake as unknown as BindableSocket, store, { director });
+    store.getState().navigate({ name: "battle", stageId: "ch1-1" });
+    serverSends("castResolved", { playerId: "me", jutsuId: "kunai_throw", damage: 15, serverTs: 0 });
+    serverSends("castResolved", { playerId: "bot", jutsuId: "chidori", damage: 90, serverTs: 0 });
+    serverSends("battleStarted", { stageId: "ch1-1", opponent: null });
+    expect(calls).toEqual(["opponent:15", "me:90", "reset"]);
   });
 });

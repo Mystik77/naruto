@@ -2,7 +2,9 @@
 // everything per-frame happens inside the scene.
 import { opponentMaxHp, opponentName, type Stage } from "@naruto/shared";
 import { useEffect, useRef } from "react";
-import { gameStore, useGame } from "../../store/gameStore";
+import { isSequenceExpired } from "../../game/sequence";
+import { hpDirector } from "../../services";
+import { gameStore, shownHp, useGame } from "../../store/gameStore";
 import { ArenaScene, SCENE_HEIGHT, SCENE_WIDTH } from "./ArenaScene";
 
 export function PixiArena({ stage }: { stage: Stage }) {
@@ -28,8 +30,12 @@ export function PixiArena({ stage }: { stage: Stage }) {
       for (const effect of fresh) state.removeEffect(effect.id);
     };
 
-    let lastOpponent = gameStore.getState().opponent;
+    // Bars and KO follow the *shown* HP, so they move when the hit lands, not when the server says so.
     const fallbackHp = opponentMaxHp(stage);
+    const opponentHp = () => shownHp(gameStore.getState(), "opponent") ?? fallbackHp;
+    const opponentMax = () => gameStore.getState().opponent?.maxHp ?? fallbackHp;
+    let lastOpponentHp = opponentHp();
+    let lastOpponentMax = opponentMax();
 
     void ArenaScene.create(host, {
       playerCharacterId,
@@ -40,23 +46,48 @@ export function PixiArena({ stage }: { stage: Stage }) {
       onStart: () => {
         if (!disposed) gameStore.getState().startFighting();
       },
+      onImpact: (target) => hpDirector.onImpact(target),
     }).then((created) => {
       if (disposed) {
         created.destroy(); // unmounted while the renderer was starting (e.g. StrictMode)
         return;
       }
       scene = created;
-      scene.setOpponentHp(lastOpponent?.hp ?? fallbackHp, lastOpponent?.maxHp ?? fallbackHp);
+      scene.setOpponentHp(lastOpponentHp, lastOpponentMax);
       sync();
-      let lastSnapshot = gameStore.getState().snapshot;
+      let lastPlayerHp = shownHp(gameStore.getState(), "me");
+      let {
+        sequence: lastSequence,
+        castSigns: lastCastSigns,
+        opponentSequence: lastOpponentSigns,
+      } = gameStore.getState();
       unsubscribe = gameStore.subscribe((state) => {
-        if (state.opponent !== lastOpponent) {
-          lastOpponent = state.opponent;
-          scene?.setOpponentHp(state.opponent?.hp ?? fallbackHp, state.opponent?.maxHp ?? fallbackHp);
+        // Sign bubbles: the player's final sign only shows up in castSigns (the sequence is cleared on a match).
+        if (state.castSigns !== lastCastSigns) {
+          lastCastSigns = state.castSigns;
+          lastSequence = state.sequence;
+          scene?.releaseSigns("me", state.castSigns);
+        } else if (state.sequence !== lastSequence) {
+          lastSequence = state.sequence;
+          scene?.setSigns("me", state.sequence, "fade");
         }
-        if (state.snapshot !== lastSnapshot) {
-          lastSnapshot = state.snapshot;
-          if (state.snapshot) scene?.setPlayerHp(state.snapshot.hp, state.snapshot.maxHp);
+        if (state.opponentSequence !== lastOpponentSigns) {
+          lastOpponentSigns = state.opponentSequence;
+          // Cleared by their cast → release; cleared by the timeout → fade.
+          const timedOut = isSequenceExpired(state.opponentLastSignAt, performance.now());
+          scene?.setSigns("opponent", state.opponentSequence, timedOut ? "fade" : "release");
+        }
+        const hp = opponentHp();
+        const max = opponentMax();
+        if (hp !== lastOpponentHp || max !== lastOpponentMax) {
+          lastOpponentHp = hp;
+          lastOpponentMax = max;
+          scene?.setOpponentHp(hp, max);
+        }
+        const playerHp = shownHp(state, "me");
+        if (playerHp !== lastPlayerHp) {
+          lastPlayerHp = playerHp;
+          if (playerHp !== null && state.snapshot) scene?.setPlayerHp(playerHp, state.snapshot.maxHp);
         }
         if (state.effects.some((e) => !played.has(e.id))) sync();
       });

@@ -1,22 +1,99 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGameStore } from "../store/gameStore";
-import { MAX_EFFECTS, effectKind } from "./effects";
+import { clearAssetProbeCache, firstAvailable, isAvailable } from "./assetProbe";
+import { MAX_EFFECTS } from "./effects";
+import { fxCandidates } from "./sprites";
+import { ELEMENT_COLORS, resolveVfx } from "./vfx/registry";
 
-describe("effectKind", () => {
-  it("maps jutsus to arena visuals", () => {
-    expect(effectKind("kunai_throw")).toBe("kunai");
-    expect(effectKind("shuriken_barrage")).toBe("shuriken");
-    expect(effectKind("clone")).toBe("clone");
-    expect(effectKind("kage_bunshin")).toBe("clone");
-    expect(effectKind("substitution")).toBe("guard");
-    expect(effectKind("earth_wall")).toBe("guard");
-    expect(effectKind("fireball")).toBe("orb");
-    expect(effectKind("unknown")).toBe("orb");
+describe("resolveVfx", () => {
+  it("uses per-effect entries for kunai and shuriken", () => {
+    expect(resolveVfx("kunai_throw")).toMatchObject({ motion: "projectile", shape: "kunai", artKey: "kunai" });
+    expect(resolveVfx("shuriken_barrage")).toMatchObject({ shape: "shuriken", spin: true, artKey: "shuriken" });
+  });
+
+  it("defensive jutsus get their own motion and hold for the guard duration", () => {
+    expect(resolveVfx("substitution")).toMatchObject({ motion: "substitution", holdMs: 1200 });
+    expect(resolveVfx("earth_wall")).toMatchObject({ motion: "wall", element: "earth", holdMs: 2000 });
+    expect(resolveVfx("water_wall")).toMatchObject({ motion: "wall", element: "water", holdMs: 2500 });
+    expect(resolveVfx("clone").motion).toBe("clone"); // clone has a guard too, but its entry wins
+    expect(resolveVfx("kage_bunshin").motion).toBe("clone");
+  });
+
+  it("each element has its own look", () => {
+    expect(resolveVfx("fireball")).toMatchObject({
+      motion: "projectile",
+      shape: "fireball",
+      trail: "embers",
+      impact: "burst",
+      color: ELEMENT_COLORS.fire,
+      artKey: "fireball",
+    });
+    expect(resolveVfx("wind_blade")).toMatchObject({ motion: "slash", impact: "streaks" });
+    expect(resolveVfx("chidori")).toMatchObject({ motion: "bolt", impact: "flash", color: ELEMENT_COLORS.lightning });
+    expect(resolveVfx("oka_shoten")).toMatchObject({ shape: "rock", trail: "dust", impact: "dust", spin: true });
+    expect(resolveVfx("rasengan")).toMatchObject({ shape: "orb", trail: "chakra", color: ELEMENT_COLORS.none });
+  });
+
+  it("earth shakes harder than a kunai", () => {
+    expect(resolveVfx("oka_shoten").shake).toBeGreaterThan(resolveVfx("kunai_throw").shake);
+  });
+
+  it("fusions are bigger and shake more than their element default", () => {
+    const fused = resolveVfx("firestorm"); // fire fusion result
+    expect(fused).toMatchObject({ shape: "fireball", scale: 1.4 });
+    expect(fused.shake).toBeGreaterThan(resolveVfx("fireball").shake);
+  });
+
+  it("unknown jutsus get the plain orb", () => {
+    expect(resolveVfx("nope")).toMatchObject({ motion: "projectile", shape: "orb", artKey: "orb", scale: 1 });
+  });
+
+  it("fx art is looked up per art key, private first", () => {
+    expect(fxCandidates("kunai")).toEqual(["/art-private/fx/kunai.png", "/art/fx/kunai.png"]);
+  });
+});
+
+describe("assetProbe", () => {
+  afterEach(() => {
+    clearAssetProbeCache();
+    vi.unstubAllGlobals();
+  });
+
+  const respond = (types: Record<string, string>) =>
+    vi.fn(async (url: string) => ({
+      ok: true,
+      headers: { get: () => types[url] ?? "text/html" }, // Vite serves index.html for missing files
+    }));
+
+  it("checks the content type, and each URL only once", async () => {
+    const fetchMock = respond({ "/a.png": "image/png" });
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await isAvailable("/a.png", "image/")).toBe(true);
+    expect(await isAvailable("/a.png", "image/")).toBe(true);
+    expect(await isAvailable("/missing.png", "image/")).toBe(false);
+    expect(await isAvailable("/missing.png", "image/")).toBe(false); // negative result cached too
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("firstAvailable returns the first match", async () => {
+    vi.stubGlobal("fetch", respond({ "/b.png": "image/png", "/c.png": "image/png" }));
+    expect(await firstAvailable(["/a.png", "/b.png", "/c.png"], "image/")).toBe("/b.png");
+    expect(await firstAvailable(["/x.png"], "image/")).toBeNull();
+  });
+
+  it("network errors count as missing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("offline");
+      }),
+    );
+    expect(await isAvailable("/a.png", "image/")).toBe(false);
   });
 });
 
 describe("store effects", () => {
-  const fx = { kind: "kunai" as const, from: "me" as const, damage: 15, counter: false, guarded: false };
+  const fx = { jutsuId: "kunai_throw", from: "me" as const, damage: 15, counter: false, guarded: false };
 
   it("adds with unique ids and removes by id", () => {
     const store = createGameStore();

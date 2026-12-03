@@ -15,7 +15,8 @@ export type VfxMotion =
   | "substitution" // smoke puff + a log where the caster stood
   | "rush" //rush towards enemy to hit enemy
   | "volley" // throw several objectiles at once to enemy
-  | "ground";
+  | "ground"
+  | "wave";
 
 /** Drawn projectile shape (used when there's no PNG). */
 export type VfxShape = "orb" | "kunai" | "shuriken" | "fireball" | "waterball" | "rock";
@@ -100,6 +101,8 @@ export const VFX_BY_EFFECT: Readonly<Record<string, Partial<VfxDef>>> = {
   sabaku_kyu: { eruption: "sand", motion: "ground" },
   sabaku_soso: { eruption: "sand", motion: "ground" },
   tsuiga: { eruption: "spikes", motion: "ground" },
+  shock_wave: { motion: "wave", travelMs: 500, color: ELEMENT_COLORS.water, accent: ELEMENT_ACCENTS.water },
+  mud_flow: { motion: "wave", travelMs: 500 },
 };
 
 /** Fusion results (jutsus without signs) are drawn bigger and hit harder. */

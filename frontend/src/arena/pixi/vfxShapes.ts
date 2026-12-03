@@ -115,6 +115,44 @@ export function drawEruption(vfx: VfxDef, kind: "sand" | "spikes"): Graphics {
   return g;
 }
 
+/**
+ * A wave rolling along the ground (the "wave" motion: Shock Wave, Mud Flow). Origin = bottom center,
+ * facing right (crest at the front); about 80 wide and 66 tall. Painted in `vfx.color` with `vfx.accent`
+ * foam, so the registry decides water blue or mud brown. Mirror it with `scale.x = facing`.
+ */
+export function drawWave(vfx: VfxDef): Graphics {
+  const g = new Graphics();
+  // Body: a long back slope rising to a crest at the front, the tip curling forward and down.
+  g.moveTo(-40, 0)
+    .bezierCurveTo(-34, -18, -14, -44, 10, -56)
+    .bezierCurveTo(22, -62, 36, -56, 38, -44)
+    .bezierCurveTo(39, -36, 32, -32, 26, -36)
+    .bezierCurveTo(22, -26, 30, -12, 38, 0)
+    .closePath()
+    .fill(vfx.color);
+  // Shadow inside the curl, for depth.
+  g.moveTo(26, -36).bezierCurveTo(22, -26, 30, -12, 38, 0).lineTo(30, 0).bezierCurveTo(22, -14, 18, -28, 26, -36).fill({
+    color: 0x000000,
+    alpha: 0.18,
+  });
+  // Foam along the top of the crest, and spray flying off it.
+  g.moveTo(-30, -14)
+    .bezierCurveTo(-18, -32, -2, -48, 12, -55)
+    .bezierCurveTo(24, -60, 34, -54, 37, -45)
+    .stroke({ width: 3, color: vfx.accent, cap: "round" });
+  for (const [x, y, r] of [
+    [30, -64, 2.5],
+    [40, -58, 2],
+    [18, -66, 1.8],
+    [44, -50, 1.5],
+  ] as const) {
+    g.circle(x, y, r).fill(vfx.accent);
+  }
+  // Froth where it meets the ground.
+  g.moveTo(-44, 0).bezierCurveTo(-20, -9, 20, -9, 44, 0).closePath().fill({ color: vfx.accent, alpha: 0.6 });
+  return g;
+}
+
 /** The log left behind by Substitution. */
 export function drawLog(): Graphics {
   const g = new Graphics();

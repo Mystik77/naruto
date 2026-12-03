@@ -6,7 +6,7 @@ import { rushOffset } from "../motions/rush";
 import type { VfxDef, VfxTrail } from "../vfx/registry";
 import type { Fighter } from "./Fighter";
 import type { EmitOptions, Particles } from "./Particles";
-import { drawEruption, drawLog, drawShape, drawWall } from "./vfxShapes";
+import { drawEruption, drawLog, drawShape, drawWall, drawWave } from "./vfxShapes";
 import { volleyShots, VOLLEY_COUNT } from "../motions/volley";
 
 export interface VfxContext {
@@ -79,6 +79,9 @@ export class VfxPlayer {
       case "ground":
         await this.ground(vfx, target);
         break;
+      case "wave":
+        await this.wave(vfx, caster, target);
+        break;
     }
     onHit();
     this.impact(vfx, target.center());
@@ -86,10 +89,36 @@ export class VfxPlayer {
 
   // ---- motions ----
 
+  private async wave(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
+    const wave = drawWave(vfx);
+    const startFlow = caster.handPoint();
+    const endFlow = target.x - caster.facing;
+    wave.position.set(startFlow.x, target.groundY);
+    wave.scale.x = caster.facing;
+    wave.scale.y = 0;
+    this.ctx.layer.addChild(wave);
+
+    await this.ctx.tweens.add(120, (v) => {
+      wave.scale.y = v;
+    });
+
+    await this.ctx.tweens.add(vfx.travelMs, (v) => {
+      wave.x = startFlow.x + (endFlow - startFlow.x) * v;
+    });
+
+    void this.ctx.tweens
+      .add(120, (v) => {
+        wave.scale.y = 1 - v;
+        wave.alpha = 1 - v;
+      })
+      .then(() => wave.destroy());
+  }
+
   /**
    * Something erupts from the ground under the target (Gaara's sand, Tsūga's spikes). Resolves at the
    * peak so `play` applies the hit right then; the shape sinks away afterwards on its own.
    */
+
   private async ground(vfx: VfxDef, target: Fighter): Promise<void> {
     const eruption = drawEruption(vfx, vfx.eruption);
     const x = target.x;

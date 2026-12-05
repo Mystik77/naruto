@@ -11,7 +11,7 @@ What's done, what's next, and what's parked. Details of how things work live in 
 | 3    | Animation director (HP at impact) | ✅ Done                        |
 | 4    | Sign bubbles                      | ✅ Done — manual check pending |
 | 5    | Sound                             | ⏸ Skipped for now              |
-| 6    | Fusion and signature visuals      | ⬜ Next                        |
+| 6    | Fusion and signature visuals      | 🔨 In progress (6b)            |
 
 ### 1. Element effects ✅
 
@@ -57,7 +57,24 @@ When picked up again:
 - Sounds for sign lock-in, cast, the hit for each element, guard, KO, countdown and "Start!".
 - A volume or mute setting, remembered in localStorage.
 
-### 6. Fusion and signature visuals ⬜ (next)
+### 6. Fusion and signature visuals 🔨 (in progress)
+
+**Progress on 6b (shared motions):**
+
+| Motion      | Status | Used by (registry)                             | Notes                                                             |
+| ----------- | ------ | ---------------------------------------------- | ----------------------------------------------------------------- |
+| `rush`      | ✅     | Rasengan, Chidori, Raikiri                     | `motions/rush.ts` (`rushOffset`), `Fighter.dash` / `hold`         |
+| `volley`    | ✅     | Hōsenka                                        | `motions/volley.ts` (`volleyShots`), 5 shots staggered 70 ms      |
+| `ground`    | ✅     | Sabaku Kyū, Sabaku Sōsō (sand), Tsūga (spikes) | `drawEruption`; `eruption: "sand" \| "spikes"` in the registry    |
+| `wave`      | 🔨     | Shock Wave (water color), Mud Flow             | `drawWave`; grow → travel → collapse. Registry tests still to add |
+| `vortex`    | ⬜     | Firestorm                                      |                                                                   |
+| `shockwave` | ⬜     | Ōka Shōten                                     |                                                                   |
+
+**Drawings are ready** (checked on a test canvas); what's left is the code that moves them:
+
+- Projectile shapes `spiral`, `windShuriken`, `shard`, `sandHand`: in `drawShape` and `VfxShape`, usable now with `shape: "…"` in a registry entry (6c/6d).
+- `drawVortex(vfx, phase, g)` and `drawCracks(vfx, length, g)` in `vfxShapes.ts`: redraw each frame to spin / grow. To do: add `"vortex"` and `"shockwave"` to `VfxMotion`, write the motions.
+- `drawDome`, `drawImplode`, `drawFrost`, `drawSteam`, `drawArcs` in `pixi/impactShapes.ts`. To do: add them to `VfxImpact` and animate them in `VfxPlayer.impact()`.
 
 **Goal:** each of the 6 fusions and the 10 character signature jutsus is recognizable (the Academy Ninja's kunai, shuriken and substitution already have their own) at a glance. Big moves get a build-up, so they feel different from a kunai.
 
@@ -141,6 +158,14 @@ A dev-only panel in the battle screen, next to "DEV: SKIP BATTLE", with a button
 2. **6b. Shared motions:** `rush`, `volley`, `ground`, `wave`, `vortex`, `shockwave`, and the new shapes and impacts.
 3. **6c. Signatures:** the 10 entries above, built from 6b.
 4. **6d. Fusions:** the merge build-up and the 6 looks.
+
+## Arena art
+
+- **Characters:** `idle.png` for Naruto, Sakura, Gaara and Kakashi (split from one sheet with `scripts/split-sprites.py`) and Sasuke. `cast`, `hurt` and `ko` states are still missing, so those fall back to `idle`.
+- **Backgrounds:** four scenes (`leaf-village`, `valley-falls`, `rain-village`, `ruins`), split with `scripts/split-backgrounds.py`. Each battle picks one at random (`BACKGROUNDS` / `randomBackground` in `arena/sprites.ts`).
+- **To check:** the floor line sits at different heights in different backgrounds, so fighters may float or sink on some. Fix by cropping the images or by a per-background ground offset.
+- **Later:** a background per story stage instead of a random one.
+- All of this art lives in the git-ignored `art-private/`; only the scripts are committed.
 
 ## Later roadmap (not started)
 

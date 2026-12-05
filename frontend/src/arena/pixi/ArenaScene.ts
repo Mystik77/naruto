@@ -7,6 +7,7 @@ import { CHARACTER_BY_ID, FUSED_JUTSUS, jutsusFor, type Sign } from "@naruto/sha
 import { Application, Container, Graphics, Sprite, Text, type Texture } from "pixi.js";
 import type { ArenaEffect } from "../effects";
 import { Tweens, easeOutCubic, linear } from "../tween";
+import { randomBackground } from "../sprites";
 import { resolveVfx } from "../vfx/registry";
 import { Fighter } from "./Fighter";
 import { Particles } from "./Particles";
@@ -220,7 +221,7 @@ export class ArenaScene {
   private async loadArt(): Promise<LoadedArt> {
     const { playerCharacterId, opponentArtId } = this.opts;
     const [background, player, opponent, fx] = await Promise.all([
-      loadBackgroundTexture(),
+      loadBackgroundTexture(randomBackground()),
       playerCharacterId ? loadFighterTextures(playerCharacterId) : Promise.resolve({}),
       loadFighterTextures(opponentArtId),
       loadFxTextures(this.possibleArtKeys()),

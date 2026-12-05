@@ -42,7 +42,13 @@ describe("resolveVfx", () => {
       color: ELEMENT_COLORS.lightning,
     });
     expect(resolveVfx("oka_shoten")).toMatchObject({ shape: "rock", trail: "dust", impact: "dust", spin: true });
-    expect(resolveVfx("rasengan")).toMatchObject({ shape: "orb", trail: "chakra", color: ELEMENT_COLORS.none });
+    expect(resolveVfx("rasengan")).toMatchObject({
+      motion: "rush",
+      shape: "spiral",
+      trail: "chakra",
+      color: ELEMENT_COLORS.none,
+    });
+    expect(resolveVfx("rasenshuriken")).toMatchObject({ motion: "projectile", shape: "windShuriken" });
   });
 
   it("earth shakes harder than a kunai", () => {

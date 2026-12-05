@@ -1,6 +1,11 @@
-// Drawn projectile shapes (used when there's no fx PNG). Origin = center, pointing right.
+// Drawn VFX shapes (used when there's no fx PNG). Projectiles: origin = center, pointing right.
+// Ground things (walls, eruptions, waves, vortex, cracks): origin = bottom center, facing right.
 import { Graphics } from "pixi.js";
 import type { VfxDef } from "../vfx/registry";
+
+/** Sand color for Gaara's jutsus (warmer and lighter than the earth element's brown). */
+export const SAND = 0xd9b77a;
+export const SAND_SHADE = 0xa8844e;
 
 export function drawShape(vfx: VfxDef, facing: 1 | -1): Graphics {
   const g = new Graphics();
@@ -34,9 +39,109 @@ export function drawShape(vfx: VfxDef, facing: 1 | -1): Graphics {
       g.circle(0, 0, 8).fill(color);
       g.circle(-2, -2, 3.5).fill({ color: 0xffffff, alpha: 0.7 });
       break;
+    case "spiral":
+      // About 34 across. Looks best with `spin: true`, so the arms turn while it flies or is held.
+      g.circle(0, 0, 17).fill({ color, alpha: 0.3 });
+      spiralCore(g, 12, color, accent);
+      break;
+    case "windShuriken": {
+      // About 80 across: four curved blades around a spiral core. Use with `spin: true`.
+      const blade = [6, -4, 20, -11, 40, -7, 29, -1, 14, 3, 6, 4];
+      for (let k = 0; k < 4; k++) {
+        g.poly(rotatePoints(blade, (k * Math.PI) / 2))
+          .fill({ color, alpha: 0.55 })
+          .stroke({ width: 1.5, color: accent, alpha: 0.9 });
+      }
+      g.circle(0, 0, 31).stroke({ width: 2, color: accent, alpha: 0.25 });
+      spiralCore(g, 10, color, accent);
+      break;
+    }
+    case "shard":
+      // About 50 long: a crystal with a lit top facet and a smaller splinter behind it.
+      g.poly([-27, -1, -19, -3, -15, 0, -19, 3]).fill({ color, alpha: 0.5 });
+      g.poly([-16, 0, -8, -6, 14, -3, 24, 0, 14, 3, -8, 6]).fill({ color, alpha: 0.9 });
+      g.poly([-16, 0, -8, -6, 14, -3, 24, 0]).fill({ color: accent, alpha: 0.55 });
+      g.moveTo(-12, 0).lineTo(22, 0).stroke({ width: 1, color: 0xffffff, alpha: 0.8 });
+      break;
+    case "sandHand":
+      // About 60 long: a stream of sand ending in an open hand reaching forward. Always sand-colored.
+      g.moveTo(-34, -5)
+        .bezierCurveTo(-24, -9, -14, -8, -6, -8)
+        .lineTo(-6, 8)
+        .bezierCurveTo(-14, 8, -24, 9, -34, 5)
+        .closePath()
+        .fill(SAND_SHADE);
+      g.poly([-2, -10, 6, -19, 11, -17, 6, -7]).fill(SAND); // thumb
+      for (const [y, length] of [
+        [-8, 15],
+        [-2.5, 18],
+        [3, 17],
+        [8.5, 13],
+      ] as const) {
+        g.roundRect(6, y - 2.5, length, 5, 2.5).fill(SAND);
+      }
+      g.ellipse(2, 0, 11, 12).fill(SAND); // palm
+      g.moveTo(8, -7).lineTo(8, 9).stroke({ width: 1.2, color: SAND_SHADE, alpha: 0.8 });
+      for (const [x, y, r] of [
+        [-40, -6, 1.6],
+        [-44, 3, 1.3],
+        [-30, 9, 1.4],
+        [26, -12, 1.2],
+      ] as const) {
+        g.circle(x, y, r).fill({ color: SAND, alpha: 0.85 });
+      }
+      break;
   }
   g.scale.set(vfx.scale * facing, vfx.scale);
   return g;
+}
+
+/** A glowing sphere with three swirling arms and a white center (Rasengan, Rasenshuriken's core). */
+function spiralCore(g: Graphics, radius: number, color: number, accent: number): void {
+  g.circle(0, 0, radius).fill({ color, alpha: 0.85 });
+  for (let k = 0; k < 3; k++) {
+    const start = (k * 2 * Math.PI) / 3;
+    const arm: number[] = [];
+    for (let t = 0; t <= 10; t++) {
+      const angle = start + (t / 10) * Math.PI * 1.3;
+      const r = radius * (0.2 + 0.75 * (t / 10));
+      arm.push(Math.cos(angle) * r, Math.sin(angle) * r);
+    }
+    g.poly(arm, false).stroke({ width: 2, color: accent, alpha: 0.9, cap: "round" });
+  }
+  g.circle(0, 0, radius * 0.3).fill({ color: 0xffffff, alpha: 0.9 });
+}
+
+/** Rotate a flat [x, y, …] point list around the origin. */
+function rotatePoints(points: readonly number[], angle: number): number[] {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const out: number[] = [];
+  for (let i = 0; i < points.length; i += 2) {
+    const x = points[i]!;
+    const y = points[i + 1]!;
+    out.push(x * cos - y * sin, x * sin + y * cos);
+  }
+  return out;
+}
+
+/** Points along part of an ellipse centered at (0, cy), from angle `from` to `to` (flat list). */
+function ellipseArc(rx: number, ry: number, cy: number, from: number, to: number, steps = 12): number[] {
+  const points: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = from + ((to - from) * i) / steps;
+    points.push(Math.cos(t) * rx, cy + Math.sin(t) * ry);
+  }
+  return points;
+}
+
+/** Repeatable pseudo-random numbers in [0, 1): the same seed always gives the same sequence. */
+export function seededRandom(seed: number): () => number {
+  let s = Math.max(1, Math.floor(seed)) % 2147483647;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
 }
 
 /** A wall standing on the ground. Origin = bottom center. */
@@ -56,10 +161,6 @@ export function drawWall(vfx: VfxDef, kind: "water" | "earth"): Graphics {
   }
   return g;
 }
-
-/** Sand color for Gaara's jutsus (warmer and lighter than the earth element's brown). */
-const SAND = 0xd9b77a;
-const SAND_SHADE = 0xa8844e;
 
 /**
  * Something bursting out of the ground under the target (the "ground" motion). Origin = bottom center;
@@ -150,6 +251,93 @@ export function drawWave(vfx: VfxDef): Graphics {
   }
   // Froth where it meets the ground.
   g.moveTo(-44, 0).bezierCurveTo(-20, -9, 20, -9, 44, 0).closePath().fill({ color: vfx.accent, alpha: 0.6 });
+  return g;
+}
+
+/** Height of the vortex column, so a motion can place things at its top. */
+export const VORTEX_HEIGHT = 110;
+
+/**
+ * A spinning column travelling along the ground (the "vortex" motion: Firestorm). Origin = bottom center;
+ * about 60 wide at the top and 110 tall, narrow at the base like a tornado. Body in `vfx.color`, swirl
+ * bands in `vfx.accent`.
+ *
+ * To spin it, draw it again every frame into the same Graphics with a growing `phase` (one full turn
+ * per 1.0), like the bolt redraws itself: `drawVortex(vfx, v * 3, column)`.
+ */
+export function drawVortex(vfx: VfxDef, phase = 0, g = new Graphics()): Graphics {
+  g.clear();
+  const h = VORTEX_HEIGHT;
+  // Outer funnel, then a denser core.
+  g.moveTo(-8, 0)
+    .bezierCurveTo(-14, -40, -18, -80, -30, -h)
+    .bezierCurveTo(-10, -h - 8, 10, -h - 8, 30, -h)
+    .bezierCurveTo(18, -80, 14, -40, 8, 0)
+    .closePath()
+    .fill({ color: vfx.color, alpha: 0.4 });
+  g.moveTo(-4, 0)
+    .bezierCurveTo(-7, -40, -10, -80, -16, -h + 4)
+    .lineTo(16, -h + 4)
+    .bezierCurveTo(10, -80, 7, -40, 4, 0)
+    .closePath()
+    .fill({ color: vfx.color, alpha: 0.55 });
+  // Swirl bands: the front half of an ellipse at each height, each starting a bit further round.
+  const bands = 7;
+  for (let i = 0; i < bands; i++) {
+    const y = -8 - i * 16;
+    const rx = 9 + (i / (bands - 1)) * 21;
+    const start = phase * Math.PI * 2 + i * 0.9;
+    g.poly(ellipseArc(rx, rx * 0.22, y, start, start + Math.PI * 1.1), false).stroke({
+      width: 2.5,
+      color: vfx.accent,
+      alpha: 0.85,
+      cap: "round",
+    });
+  }
+  // Debris swirling at the base.
+  g.ellipse(0, 0, 24, 5).fill({ color: vfx.color, alpha: 0.35 });
+  return g;
+}
+
+/**
+ * Cracks racing along the ground from the origin toward +x (the "shockwave" motion: Ōka Shōten).
+ * Origin = the caster's feet; draw at `target.groundY` and mirror with `scale.x = facing`. A glowing seam
+ * in `vfx.color`, side branches, and rock slabs pushed up along it.
+ *
+ * To make the cracks run, draw them again every frame into the same Graphics with a growing `length`:
+ * `drawCracks(vfx, distance * v, cracks)`. The same `seed` gives the same crack every frame, so it
+ * grows instead of flickering.
+ */
+export function drawCracks(vfx: VfxDef, length: number, g = new Graphics(), seed = 7): Graphics {
+  g.clear();
+  const rand = seededRandom(seed);
+  const step = 14;
+  const seam = [0, 0];
+  const branches: [number, number, number, number][] = [];
+  const slabs: [number, number][] = [];
+  let y = 0;
+  for (let x = step; x < length; x += step) {
+    // Always draw the same number of random values per step, so earlier steps never change.
+    const [dy, branchRoll, branchSide, branchLength, slabRoll] = [rand(), rand(), rand(), rand(), rand()];
+    y = Math.max(-4, Math.min(5, y + (dy - 0.5) * 6));
+    seam.push(x, y);
+    if (branchRoll < 0.4) {
+      const side = branchSide < 0.5 ? -1 : 1;
+      branches.push([x, y, x + 8 + branchLength * 10, y + side * (3 + branchLength * 4)]);
+    }
+    if (slabRoll < 0.3) slabs.push([x, y]);
+  }
+  if (length > 0) seam.push(length, y);
+
+  g.poly(seam, false).stroke({ width: 7, color: vfx.color, alpha: 0.35, cap: "round", join: "round" });
+  g.poly(seam, false).stroke({ width: 2.5, color: 0x1e1510, cap: "round", join: "round" });
+  for (const [x0, y0, x1, y1] of branches) {
+    g.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: 1.5, color: 0x1e1510, cap: "round" });
+  }
+  for (const [x, sy] of slabs) {
+    g.poly([x - 6, sy, x - 3, sy - 9, x + 4, sy - 11, x + 7, sy]).fill(vfx.accent);
+    g.poly([x + 4, sy - 11, x + 7, sy, x + 2, sy]).fill({ color: 0x000000, alpha: 0.25 });
+  }
   return g;
 }
 

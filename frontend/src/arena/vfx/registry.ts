@@ -19,7 +19,17 @@ export type VfxMotion =
   | "wave";
 
 /** Drawn projectile shape (used when there's no PNG). */
-export type VfxShape = "orb" | "kunai" | "shuriken" | "fireball" | "waterball" | "rock";
+export type VfxShape =
+  | "orb"
+  | "kunai"
+  | "shuriken"
+  | "fireball"
+  | "waterball"
+  | "rock"
+  | "spiral" // swirling chakra sphere (Rasengan)
+  | "windShuriken" // big four-bladed wind ring around a spiral core (Rasenshuriken)
+  | "shard" // ice crystal (Ice Storm)
+  | "sandHand"; // a reaching hand of sand (Gaara)
 
 /** Particles left behind while flying. */
 export type VfxTrail = "none" | "embers" | "droplets" | "dust" | "chakra";
@@ -94,7 +104,8 @@ export const VFX_BY_EFFECT: Readonly<Record<string, Partial<VfxDef>>> = {
   water_wall: { motion: "wall" },
   earth_wall: { motion: "wall" },
   // Melee signatures: travelMs is how long the run to the target takes.
-  rasengan: { motion: "rush", travelMs: 300 },
+  rasengan: { motion: "rush", travelMs: 300, shape: "spiral", spin: true },
+  rasenshuriken: { motion: "projectile", shape: "windShuriken", spin: true, travelMs: 300 },
   chidori: { motion: "rush", travelMs: 280 },
   raikiri: { motion: "rush", travelMs: 260 },
   hosenka: { motion: "volley", travelMs: 300 },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backgroundCandidates, spriteCandidates } from "./sprites";
+import { BACKGROUNDS, backgroundCandidates, randomBackground, spriteCandidates } from "./sprites";
 import { Tweens, easeOutCubic, linear, pingPong } from "./tween";
 
 describe("spriteCandidates", () => {
@@ -18,6 +18,13 @@ describe("spriteCandidates", () => {
 
   it("backgrounds: private then public", () => {
     expect(backgroundCandidates()).toEqual(["/art-private/backgrounds/dojo.png", "/art/backgrounds/dojo.png"]);
+    expect(backgroundCandidates("ruins")).toEqual(["/art-private/backgrounds/ruins.png", "/art/backgrounds/ruins.png"]);
+  });
+
+  it("randomBackground: covers the whole list and never runs past its end", () => {
+    expect(randomBackground(() => 0)).toBe(BACKGROUNDS[0]);
+    expect(randomBackground(() => 0.99)).toBe(BACKGROUNDS.at(-1));
+    expect(randomBackground(() => 1)).toBe("dojo");
   });
 });
 

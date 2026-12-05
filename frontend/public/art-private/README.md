@@ -19,8 +19,9 @@ art-private/
   dummy/            ← the training dummy (stage 1)
     idle.png
     hurt.png
-  backgrounds/
-    dojo.png        ← optional arena background, ideally 1360×560 (any 17:7 image works)
+  backgrounds/      ← optional arena backgrounds, ideally 1360×560 (any 17:7 image works); each battle
+    ruins.png       ←   picks one at random from BACKGROUNDS in src/arena/sprites.ts (leaf-village,
+                        valley-falls, rain-village, ruins)
   fx/               ← optional effect images, named after the jutsu's `effect` key
     kunai.png       ← Kunai Throw
     shuriken.png    ← Shuriken Barrage (spins while flying)

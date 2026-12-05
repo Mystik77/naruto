@@ -10,6 +10,15 @@ export const ART_PRIVATE = "/art-private";
 /** Committed, licensed art. */
 export const ART_PUBLIC = "/art";
 
+/** Arena backgrounds, one per file in backgrounds/<name>.png. */
+export const BACKGROUNDS = ["leaf-village", "valley-falls", "rain-village", "ruins"] as const;
+
+/** A random background name for a battle. Pass `rand` to make the pick predictable in tests. */
+export function randomBackground(rand: () => number = Math.random): string {
+  const i = Math.floor(rand() * BACKGROUNDS.length);
+  return BACKGROUNDS[i] ?? "dojo";
+}
+
 /**
  * Candidate URLs for one character state, best first:
  * private state → public state → private idle → public idle.
@@ -19,6 +28,7 @@ export function spriteCandidates(characterId: string, state: SpriteState): strin
   return states.flatMap((s) => [`${ART_PRIVATE}/${characterId}/${s}.png`, `${ART_PUBLIC}/${characterId}/${s}.png`]);
 }
 
+/** Candidate URLs for one background: private, then public. */
 export function backgroundCandidates(name = "dojo"): string[] {
   return [`${ART_PRIVATE}/backgrounds/${name}.png`, `${ART_PUBLIC}/backgrounds/${name}.png`];
 }

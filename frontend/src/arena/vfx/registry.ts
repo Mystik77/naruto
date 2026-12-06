@@ -16,7 +16,8 @@ export type VfxMotion =
   | "rush" //rush towards enemy to hit enemy
   | "volley" // throw several objectiles at once to enemy
   | "ground"
-  | "wave";
+  | "wave"
+  | "vortex";
 
 /** Drawn projectile shape (used when there's no PNG). */
 export type VfxShape =
@@ -114,6 +115,7 @@ export const VFX_BY_EFFECT: Readonly<Record<string, Partial<VfxDef>>> = {
   tsuiga: { eruption: "spikes", motion: "ground" },
   shock_wave: { motion: "wave", travelMs: 500, color: ELEMENT_COLORS.water, accent: ELEMENT_ACCENTS.water },
   mud_flow: { motion: "wave", travelMs: 500 },
+  oka_shoten: {motion: "vortex"}
 };
 
 /** Fusion results (jutsus without signs) are drawn bigger and hit harder. */

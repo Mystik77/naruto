@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ELEMENT_ACCENTS, ELEMENT_COLORS, resolveVfx } from "../vfx/registry";
 import { SPREAD_Y, STAGGER_MS, volleyShots } from "./volley";
 import { WAVE_GAP, waveStopX } from "./wave";
+import { SHOCKWAVE_GAP, shockwaveStopX } from "./shockwave";
+import { MAX_HOLD_MS } from "../../game/hpDirector";
 
 describe("volleyShots", () => {
   const target = { x: 500, y: 150 };
@@ -57,5 +59,35 @@ describe("wave", () => {
   it("never rolls backwards when the target is closer than the gap", () => {
     expect(waveStopX(490, 500, 1)).toBe(490);
     expect(waveStopX(110, 100, -1)).toBe(110);
+  });
+});
+
+describe("shockwave", () => {
+  it("Ōka Shōten uses the shockwave motion", () => {
+    expect(resolveVfx("oka_shoten").motion).toBe("shockwave");
+  });
+
+  it("Ōka Shōten's cracks reach the target before the HP director gives up waiting", () => {
+    // Otherwise HP drops before the cracks arrive (see MAX_HOLD_MS in hpDirector.ts).
+    expect(resolveVfx("oka_shoten").travelMs).toBeLessThan(MAX_HOLD_MS);
+  });
+
+  it("stops SHOCKWAVE_GAP short of the target, running right", () => {
+    expect(shockwaveStopX(100, 500, 1)).toBe(500 - SHOCKWAVE_GAP);
+  });
+
+  it("stops SHOCKWAVE_GAP short of the target, running left (opponent's cast)", () => {
+    expect(shockwaveStopX(500, 100, -1)).toBe(100 + SHOCKWAVE_GAP);
+  });
+
+  it("the crack length is the same from either side", () => {
+    const right = Math.abs(shockwaveStopX(100, 500, 1) - 100);
+    const left = Math.abs(shockwaveStopX(500, 100, -1) - 500);
+    expect(right).toBe(left);
+  });
+
+  it("never runs backwards when the target is closer than the gap", () => {
+    expect(shockwaveStopX(490, 500, 1)).toBe(490);
+    expect(shockwaveStopX(110, 100, -1)).toBe(110);
   });
 });

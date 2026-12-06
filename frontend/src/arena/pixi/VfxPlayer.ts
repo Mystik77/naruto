@@ -6,9 +6,10 @@ import { rushOffset } from "../motions/rush";
 import type { VfxDef, VfxTrail } from "../vfx/registry";
 import type { Fighter } from "./Fighter";
 import type { EmitOptions, Particles } from "./Particles";
-import { drawEruption, drawLog, drawShape, drawWall, drawWave } from "./vfxShapes";
+import { drawCracks, drawEruption, drawLog, drawShape, drawWall, drawWave } from "./vfxShapes";
 import { volleyShots, VOLLEY_COUNT } from "../motions/volley";
 import { waveStopX } from "../motions/wave";
+import { shockwaveStopX } from "../motions/shockwave";
 
 export interface VfxContext {
   layer: Container;
@@ -83,12 +84,36 @@ export class VfxPlayer {
       case "wave":
         await this.wave(vfx, caster, target);
         break;
+      case "shockwave":
+        await this.shockwave(vfx, caster, target);
+        break;
     }
     onHit();
     this.impact(vfx, target.center());
   }
 
   // ---- motions ----
+
+  private async shockwave(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
+    const start = caster.handPoint().x;
+    const finish = shockwaveStopX(start, target.x, caster.facing);
+    const cracks = drawCracks(vfx, 0);
+    const distance = Math.abs(finish - start);
+    cracks.position.set(start, target.groundY);
+    cracks.scale.x = caster.facing;
+
+    this.ctx.layer.addChild(cracks);
+
+    await this.ctx.tweens.add(vfx.travelMs, (v) => {
+      drawCracks(vfx, distance * v, cracks); // same Graphics every frame
+    });
+
+    void this.ctx.tweens
+      .add(120, (v) => {
+        cracks.alpha = 1 - v;
+      })
+      .then(() => cracks.destroy());
+  }
 
   private async wave(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
     const wave = drawWave(vfx);

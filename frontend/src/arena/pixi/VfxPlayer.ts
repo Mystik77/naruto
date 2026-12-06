@@ -8,6 +8,7 @@ import type { Fighter } from "./Fighter";
 import type { EmitOptions, Particles } from "./Particles";
 import { drawEruption, drawLog, drawShape, drawWall, drawWave } from "./vfxShapes";
 import { volleyShots, VOLLEY_COUNT } from "../motions/volley";
+import { waveStopX } from "../motions/wave";
 
 export interface VfxContext {
   layer: Container;
@@ -92,7 +93,7 @@ export class VfxPlayer {
   private async wave(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
     const wave = drawWave(vfx);
     const startFlow = caster.handPoint();
-    const endFlow = target.x - caster.facing;
+    const endFlow = waveStopX(startFlow.x, target.x, caster.facing);
     wave.position.set(startFlow.x, target.groundY);
     wave.scale.x = caster.facing;
     wave.scale.y = 0;

@@ -16,7 +16,8 @@ export type VfxMotion =
   | "rush" //rush towards enemy to hit enemy
   | "volley" // throw several objectiles at once to enemy
   | "ground"
-  | "wave";
+  | "wave"
+  | "vortex";
 
 /** Drawn projectile shape (used when there's no PNG). */
 export type VfxShape =

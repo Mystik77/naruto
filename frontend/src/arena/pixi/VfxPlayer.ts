@@ -6,10 +6,11 @@ import { rushOffset } from "../motions/rush";
 import type { VfxDef, VfxTrail } from "../vfx/registry";
 import type { Fighter } from "./Fighter";
 import type { EmitOptions, Particles } from "./Particles";
-import { drawCracks, drawEruption, drawLog, drawShape, drawWall, drawWave } from "./vfxShapes";
+import { drawCracks, drawEruption, drawLog, drawShape, drawVortex, drawWall, drawWave } from "./vfxShapes";
 import { volleyShots, VOLLEY_COUNT } from "../motions/volley";
 import { waveStopX } from "../motions/wave";
 import { shockwaveStopX } from "../motions/shockwave";
+import { vortexStopX } from "../motions/vortex";
 
 export interface VfxContext {
   layer: Container;
@@ -87,12 +88,38 @@ export class VfxPlayer {
       case "shockwave":
         await this.shockwave(vfx, caster, target);
         break;
+      case "vortex":
+        await this.vortex(vfx, caster, target);
     }
     onHit();
     this.impact(vfx, target.center());
   }
 
   // ---- motions ----
+
+  private async vortex(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
+    const start = caster.handPoint().x;
+    const finish = vortexStopX(start, target.x, caster.facing);
+    const vortex = drawVortex(vfx);
+    const distance = Math.abs(finish - start);
+    vortex.position.set(start, target.groundY);
+    vortex.scale.x = caster.facing;
+    vortex.scale.y = 0;
+
+    this.ctx.layer.addChild(vortex);
+
+    await this.ctx.tweens.add(vfx.travelMs, (v) => {
+      vortex.x = start + distance * v;
+      vortex.scale.y = v;
+      drawVortex(vfx, 3 * v, vortex);
+    });
+
+    void this.ctx.tweens
+      .add(120, (v) => {
+        vortex.alpha = 1 - v;
+      })
+      .then(() => vortex.destroy());
+  }
 
   private async shockwave(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
     const start = caster.handPoint().x;

@@ -11,7 +11,7 @@ What's done, what's next, and what's parked. Details of how things work live in 
 | 3    | Animation director (HP at impact) | ✅ Done                        |
 | 4    | Sign bubbles                      | ✅ Done — manual check pending |
 | 5    | Sound                             | ⏸ Skipped for now              |
-| 6    | Fusion and signature visuals      | 🔨 In progress (6b)            |
+| 6    | Fusion and signature visuals      | 🔨 In progress (6b: vortex)    |
 
 ### 1. Element effects ✅
 
@@ -61,24 +61,38 @@ When picked up again:
 
 **Progress on 6b (shared motions):**
 
-| Motion      | Status | Used by (registry)                             | Notes                                                             |
-| ----------- | ------ | ---------------------------------------------- | ----------------------------------------------------------------- |
-| `rush`      | ✅     | Rasengan, Chidori, Raikiri                     | `motions/rush.ts` (`rushOffset`), `Fighter.dash` / `hold`         |
-| `volley`    | ✅     | Hōsenka                                        | `motions/volley.ts` (`volleyShots`), 5 shots staggered 70 ms      |
-| `ground`    | ✅     | Sabaku Kyū, Sabaku Sōsō (sand), Tsūga (spikes) | `drawEruption`; `eruption: "sand" \| "spikes"` in the registry    |
-| `wave`      | 🔨     | Shock Wave (water color), Mud Flow             | `drawWave`; grow → travel → collapse. Registry tests still to add |
-| `vortex`    | ⬜     | Firestorm                                      |                                                                   |
-| `shockwave` | ⬜     | Ōka Shōten                                     |                                                                   |
+| Motion      | Status | Used by (registry)                             | Notes                                                                      |
+| ----------- | ------ | ---------------------------------------------- | -------------------------------------------------------------------------- |
+| `rush`      | ✅     | Rasengan, Chidori, Raikiri                     | `motions/rush.ts` (`rushOffset`), `Fighter.dash` / `hold`                  |
+| `volley`    | ✅     | Hōsenka                                        | `motions/volley.ts` (`volleyShots`), 5 shots staggered 70 ms               |
+| `ground`    | ✅     | Sabaku Kyū, Sabaku Sōsō (sand), Tsūga (spikes) | `drawEruption`; `eruption: "sand" \| "spikes"` in the registry             |
+| `wave`      | ✅     | Shock Wave (water color), Mud Flow             | `motions/wave.ts` (`waveStopX`), `drawWave`; grow → roll → collapse        |
+| `shockwave` | ✅     | Ōka Shōten                                     | `motions/shockwave.ts` (`shockwaveStopX`), `drawCracks` grown by redrawing |
+| `vortex`    | ⬜     | Firestorm                                      | `drawVortex` is ready; motion, registry entry and test to write            |
 
-**Drawings are ready** (checked on a test canvas); what's left is the code that moves them:
+**Shapes and impacts:**
 
-- Projectile shapes `spiral`, `windShuriken`, `shard`, `sandHand`: in `drawShape` and `VfxShape`, usable now with `shape: "…"` in a registry entry (6c/6d).
-- `drawVortex(vfx, phase, g)` and `drawCracks(vfx, length, g)` in `vfxShapes.ts`: redraw each frame to spin / grow. To do: add `"vortex"` and `"shockwave"` to `VfxMotion`, write the motions.
-- `drawDome`, `drawImplode`, `drawFrost`, `drawSteam`, `drawArcs` in `pixi/impactShapes.ts`. To do: add them to `VfxImpact` and animate them in `VfxPlayer.impact()`.
+- Projectile shapes `spiral`, `windShuriken`, `shard`, `sandHand` are in `drawShape`. Rasengan (`rush` + `spiral`) and Rasenshuriken (`projectile` + `windShuriken`) already use theirs; `shard` and `sandHand` wait for 6c/6d.
+- `drawDome`, `drawImplode`, `drawFrost`, `drawSteam`, `drawArcs` are drawn in `pixi/impactShapes.ts`. To do: add them to `VfxImpact` and animate them in `VfxPlayer.impact()`.
+- Ōka Shōten's leap (`Fighter.hop`) is still to do; today Sakura punches with the normal wind-up lunge.
 
 **Goal:** each of the 6 fusions and the 10 character signature jutsus is recognizable (the Academy Ninja's kunai, shuriken and substitution already have their own) at a glance. Big moves get a build-up, so they feel different from a kunai.
 
-**Today:** signatures fall back to their element default (for example, Rasengan is a plain chakra orb). Fusions are the element default drawn 1.4× bigger. The arena doesn't know which two jutsus a fusion came from: the server sends `fusedFrom`, but `ArenaEffect` drops it.
+**Today:** the build-up, tiers and banner (6a) don't exist yet. Signatures without an entry still fall back to their element default. Fusions are drawn 1.4× bigger. The arena doesn't know which two jutsus a fusion came from: the server sends `fusedFrom`, but `ArenaEffect` drops it.
+
+**Testing a look by hand** (until the dev gallery exists): in a battle, after the intro dialogue, run in the browser console:
+
+```js
+const url =
+  performance
+    .getEntriesByType("resource")
+    .map((e) => e.name)
+    .find((n) => n.includes("/src/store/gameStore.ts?")) ?? "/src/store/gameStore.ts";
+const { gameStore } = await import(url);
+gameStore.getState().addEffect({ jutsuId: "oka_shoten", from: "opponent", damage: 60, counter: false, guarded: false });
+```
+
+It must import the same `gameStore` URL the app uses (Vite adds `?t=` after an edit); a plain import gives a second store the arena never reads. It's visual only: HP is the server's.
 
 #### Tiers (what gets a build-up)
 
@@ -173,4 +187,5 @@ A dev-only panel in the battle screen, next to "DEV: SKIP BATTLE", with a button
 - **Accounts and progress in Postgres:** story progress moves from localStorage to the database.
 - **Codex:** a browsable list of jutsus, signs and fusions.
 - **PvP duels:** human against human, using the StoryBattle room shape.
-- **CD:** not needed yet. CI (GitHub Actions) is in place.
+- **CD:** not needed yet. CI (GitHub Actions) is in place, and `master` only accepts changes through a pull request whose checks pass.
+- **Dependabot:** the ESLint 10 upgrades (`eslint` and `@eslint/js`) are open as separate PRs; merge them together once CI is green.

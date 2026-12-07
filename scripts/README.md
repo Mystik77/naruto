@@ -18,3 +18,19 @@ python scripts/split-sprites.py frontend/public/art-private/_sheets/team7-gaara-
 - `--force`: overwrite existing sprites (otherwise they're skipped).
 
 The characters must not overlap horizontally; the script finds them by the empty columns between them.
+
+## split-backgrounds.py
+
+Splits a grid of arena backgrounds (panels separated by dark lines) into one background per panel
+(`frontend/public/art-private/backgrounds/<name>.png`, git-ignored). Each one is cropped to the arena's
+17:7 shape, keeping the bottom so the floor stays, and resized to 1360×560.
+
+```
+python scripts/split-backgrounds.py "frontend/public/art-private/_sheets/Naruto-Inspired Epic Battle Arenas.png" --names leaf-village,valley-falls,rain-village,ruins
+```
+
+- `--names`: one per panel, left to right, then top to bottom.
+- `--force`: overwrite existing files.
+
+The arena picks a random background from `BACKGROUNDS` in `frontend/src/arena/sprites.ts`, so a new name
+must be added there too.

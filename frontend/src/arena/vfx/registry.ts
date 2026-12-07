@@ -117,6 +117,7 @@ export const VFX_BY_EFFECT: Readonly<Record<string, Partial<VfxDef>>> = {
   shock_wave: { motion: "wave", travelMs: 500, color: ELEMENT_COLORS.water, accent: ELEMENT_ACCENTS.water },
   mud_flow: { motion: "wave", travelMs: 500 },
   oka_shoten: { motion: "shockwave", travelMs: 400 },
+  firestorm: { motion: "vortex", travelMs: 10000 },
 };
 
 /** Fusion results (jutsus without signs) are drawn bigger and hit harder. */

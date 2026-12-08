@@ -104,5 +104,27 @@ export const chapter1: Chapter = {
       requires: ["ch1-5"],
       rewards: { unlockCharacter: "kakashi" },
     },
+    {
+      id: "ch1-7",
+      title: "Springtime of Youth",
+      description: "Can hard work match, or even surpass, natural talent?",
+      opponent: { kind: "character", characterId: "lee" },
+      ai: { signMs: 400, mistakeChance: 0.2, smartness: 0.3 },
+      dialogue: {
+        before: [
+          { speaker: "Lee", text: "I will beat geniuses with hard work!" },
+          { speaker: "Instructor", text: "Rock Lee's question will be answered in this fight." },
+        ],
+        after: [
+          {
+            speaker: "Lee",
+            text: "A hero is not one that never fails. He is one who gets up again and again never losing sight of his dreams.",
+          },
+          { speaker: "Instructor", text: "Well done." },
+        ],
+      },
+      requires: ["ch1-2"],
+      rewards: { unlockCharacter: "lee" },
+    },
   ],
 };

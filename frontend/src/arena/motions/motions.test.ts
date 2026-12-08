@@ -72,6 +72,11 @@ describe("shockwave", () => {
     expect(resolveVfx("oka_shoten").travelMs).toBeLessThan(MAX_HOLD_MS);
   });
 
+  it("Firestorm uses the vortex motion and reaches the target before the HP director gives up waiting", () => {
+    expect(resolveVfx("firestorm").motion).toBe("vortex");
+    expect(resolveVfx("firestorm").travelMs).toBeLessThan(MAX_HOLD_MS);
+  });
+
   it("stops SHOCKWAVE_GAP short of the target, running right", () => {
     expect(shockwaveStopX(100, 500, 1)).toBe(500 - SHOCKWAVE_GAP);
   });

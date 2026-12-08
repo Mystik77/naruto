@@ -16,6 +16,8 @@ describe("resolveVfx", () => {
     expect(resolveVfx("sabaku_kyu")).toMatchObject({ motion: "ground", eruption: "sand" });
     expect(resolveVfx("sabaku_soso")).toMatchObject({ motion: "ground", eruption: "sand" });
     expect(resolveVfx("tsuiga")).toMatchObject({ motion: "ground", eruption: "spikes" });
+    expect(resolveVfx("konoha_senpu")).toMatchObject({ motion: "rush", impact: "streaks" });
+    expect(resolveVfx("omote_renge")).toMatchObject({ motion: "rush", impact: "dust" });
   });
 
   it("defensive jutsus get their own motion and hold for the guard duration", () => {

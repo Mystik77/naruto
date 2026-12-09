@@ -3,6 +3,8 @@
 Hand-sign webcam game: weave signs, cast jutsus, fuse them. Fight through a story mode against computer opponents,
 unlock characters by beating them, or practise with other players in the dojo.
 
+An unofficial, non-commercial fan project. Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Folders
 
 | Folder          | What                                                                 |
@@ -73,6 +75,8 @@ Layout: `<character-id>/idle.png` (plus optional `cast.png`, `hurt.png`, `ko.png
 ```powershell
 npm run check   # format check + lint + typecheck + tests
 ```
+
+How changes get merged, and recipes for adding characters, jutsus and effects: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## CI
 

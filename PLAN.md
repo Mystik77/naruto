@@ -76,7 +76,8 @@ All six motions are done (PRs #14–#16). The maths is in `vfx/geometry.ts`, the
 
 - ⬜ **Impacts:** `drawDome`, `drawImplode`, `drawFrost`, `drawSteam`, `drawArcs` are drawn in `vfx/shapes/impacts.ts` but not used. To do: add them to `VfxImpact` and animate them in `VfxPlayer.impact()`.
 - ✅ **Refactor** ([issue #17](https://github.com/batbold9182/naruto/issues/17)): one `stopShortX` (default `STOP_GAP`, rush passes `RUSH_GAP`), and `placeOnGround` / `fadeAway` in `VfxPlayer`, used by vortex, shockwave, wave and ground. Also fixed: the opponent's Firestorm flew away from the player.
-- ⬜ **Split `VfxPlayer`** (~570 lines): one file per motion in `vfx/motions/`, picked from a `MOTIONS: Record<VfxMotion, MotionFn>` table (the compiler then refuses a motion with no entry). Same later for impacts (`vfx/impacts/`, `IMPACTS`).
+- ✅ **Split `VfxPlayer`:** all 13 motions live in `vfx/motions/<name>.ts`, picked from `MOTIONS: Record<VfxMotion, Motion>` (the compiler refuses a motion with no entry). Shared helpers are in the motion kit (`motions/kit.ts`: `placeOnGround`, `fadeAway`, `windUp`, `trail`, `makeProjectile`, `flyTo`, `wait`). `VfxPlayer` is down to `play()` and the impacts (~150 lines, from ~570).
+- ⬜ **Impacts the same way:** `vfx/impacts/<name>.ts` and an `IMPACTS` table, ideally together with the new impacts (dome, frost, steam, arcs, implode).
 - ⬜ Ōka Shōten's leap (`Fighter.hop`); today Sakura punches with the normal wind-up lunge.
 - Projectile shapes: `spiral` (Rasengan) and `windShuriken` (Rasenshuriken) are in use; `shard` and `sandHand` wait for 6c/6d.
 

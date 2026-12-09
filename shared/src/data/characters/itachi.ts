@@ -12,17 +12,6 @@ export const itachi = defineCharacter(
   },
   [
     {
-      id: "gokakyu",
-      name: "Fire Release: Great Fireball Technique",
-      romaji: "Katon: Gokakyu no Jutsu",
-      element: "fire",
-      signs: ["ram", "snake", "monkey", "boar", "horse", "tiger"],
-      chakraCost: 40,
-      power: 65,
-      cooldownMs: 4500,
-      effect: "gokakyu",
-    },
-    {
       id: "suiryudan",
       name: "Water Release: Water Dragon Bullet",
       romaji: "Suiton: Suiryūdan no Jutsu",

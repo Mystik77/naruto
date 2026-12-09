@@ -3,12 +3,14 @@ import type { Character, Jutsu } from "../types";
 import { CHARACTER_KITS } from "./characters";
 import { COMMON_JUTSUS } from "./jutsus/common";
 import { FUSED_JUTSUS } from "./jutsus/fused";
+import { DEFAULT_JUTSU } from "./jutsus/default";
 
 export * from "./signs";
 export * from "./elements";
 export * from "./fusions";
 export { COMMON_JUTSUS } from "./jutsus/common";
 export { FUSED_JUTSUS } from "./jutsus/fused";
+export { DEFAULT_JUTSU } from "./jutsus/default";
 export {
   CHARACTER_KITS,
   STARTER_CHARACTER_IDS,
@@ -26,7 +28,7 @@ export const CHARACTER_BY_ID: ReadonlyMap<string, Character> = new Map(CHARACTER
 export const SIGNATURE_JUTSUS: readonly Jutsu[] = CHARACTER_KITS.flatMap((k) => k.signatureJutsus);
 
 /** Everything that can be cast with signs. */
-export const CASTABLE_JUTSUS: readonly Jutsu[] = [...COMMON_JUTSUS, ...SIGNATURE_JUTSUS];
+export const CASTABLE_JUTSUS: readonly Jutsu[] = [...DEFAULT_JUTSU, ...COMMON_JUTSUS, ...SIGNATURE_JUTSUS];
 
 export const ALL_JUTSUS: readonly Jutsu[] = [...CASTABLE_JUTSUS, ...FUSED_JUTSUS];
 

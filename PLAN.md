@@ -11,7 +11,7 @@ What's done, what's next, and what's parked. Details of how things work live in 
 | 3    | Animation director (HP at impact) | ✅ Done                        |
 | 4    | Sign bubbles                      | ✅ Done — manual check pending |
 | 5    | Sound                             | ⏸ Skipped for now              |
-| 6    | Fusion and signature visuals      | 🔨 In progress (6b: vortex)    |
+| 6    | Fusion and signature visuals      | 🔨 In progress (6b: impacts)   |
 
 ### 1. Element effects ✅
 
@@ -23,7 +23,7 @@ What's done, what's next, and what's parked. Details of how things work live in 
   - Earth: spinning rock with dust.
   - None: chakra orb.
   - Per-effect entries: kunai, shuriken, clone, substitution, water wall and earth wall.
-- `pixi/VfxPlayer.ts` plays the motions, trails and impacts; `pixi/Particles.ts` is the particle system (capped at 300 particles).
+- `vfx/VfxPlayer.ts` plays the motions, trails and impacts; `pixi/Particles.ts` is the particle system (capped at 300 particles).
 - Optional effect art: `art-private/fx/<effect>.png`, then `art/fx/<effect>.png`, replaces the drawn shapes. It's preloaded during the countdown.
 
 ### 2. Hits land ✅
@@ -61,20 +61,25 @@ When picked up again:
 
 **Progress on 6b (shared motions):**
 
-| Motion      | Status | Used by (registry)                             | Notes                                                                      |
-| ----------- | ------ | ---------------------------------------------- | -------------------------------------------------------------------------- |
-| `rush`      | ✅     | Rasengan, Chidori, Raikiri                     | `motions/rush.ts` (`rushOffset`), `Fighter.dash` / `hold`                  |
-| `volley`    | ✅     | Hōsenka                                        | `motions/volley.ts` (`volleyShots`), 5 shots staggered 70 ms               |
-| `ground`    | ✅     | Sabaku Kyū, Sabaku Sōsō (sand), Tsūga (spikes) | `drawEruption`; `eruption: "sand" \| "spikes"` in the registry             |
-| `wave`      | ✅     | Shock Wave (water color), Mud Flow             | `motions/wave.ts` (`waveStopX`), `drawWave`; grow → roll → collapse        |
-| `shockwave` | ✅     | Ōka Shōten                                     | `motions/shockwave.ts` (`shockwaveStopX`), `drawCracks` grown by redrawing |
-| `vortex`    | ⬜     | Firestorm                                      | `drawVortex` is ready; motion, registry entry and test to write            |
+| Motion      | Status | Used by (registry)                             | Notes                                                                                         |
+| ----------- | ------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `rush`      | ✅     | Rasengan, Chidori, Raikiri                     | `stopShortX` with `RUSH_GAP`, `Fighter.dash` / `hold`                                         |
+| `volley`    | ✅     | Hōsenka                                        | `volleyShots`, 5 shots staggered 70 ms                                                        |
+| `ground`    | ✅     | Sabaku Kyū, Sabaku Sōsō (sand), Tsūga (spikes) | `drawEruption` rises, then sinks (`fadeAway`); `eruption: "sand" \| "spikes"` in the registry |
+| `wave`      | ✅     | Shock Wave (water color), Mud Flow             | `stopShortX`, `drawWave`; grow → roll → collapse                                              |
+| `shockwave` | ✅     | Ōka Shōten                                     | `stopShortX`, `drawCracks` grown by redrawing                                                 |
+| `vortex`    | ✅     | Firestorm                                      | `stopShortX`, `drawVortex` travels and spins                                                  |
 
-**Shapes and impacts:**
+All six motions are done (PRs #14–#16). The maths is in `vfx/geometry.ts`, the drawings in `vfx/shapes/`. Travel times are guarded by tests: a motion's `travelMs` must stay under the HP director's `MAX_HOLD_MS`, or HP drops before the hit.
 
-- Projectile shapes `spiral`, `windShuriken`, `shard`, `sandHand` are in `drawShape`. Rasengan (`rush` + `spiral`) and Rasenshuriken (`projectile` + `windShuriken`) already use theirs; `shard` and `sandHand` wait for 6c/6d.
-- `drawDome`, `drawImplode`, `drawFrost`, `drawSteam`, `drawArcs` are drawn in `pixi/impactShapes.ts`. To do: add them to `VfxImpact` and animate them in `VfxPlayer.impact()`.
-- Ōka Shōten's leap (`Fighter.hop`) is still to do; today Sakura punches with the normal wind-up lunge.
+**Still open in 6b:**
+
+- ⬜ **Impacts:** `drawDome`, `drawImplode`, `drawFrost`, `drawSteam`, `drawArcs` are drawn in `vfx/shapes/impacts.ts` but not used. To do: add them to `VfxImpact` and animate them in `VfxPlayer.impact()`.
+- ✅ **Refactor** ([issue #17](https://github.com/batbold9182/naruto/issues/17)): one `stopShortX` (default `STOP_GAP`, rush passes `RUSH_GAP`), and `placeOnGround` / `fadeAway` in `VfxPlayer`, used by vortex, shockwave, wave and ground. Also fixed: the opponent's Firestorm flew away from the player.
+- ✅ **Split `VfxPlayer`:** all 13 motions live in `vfx/motions/<name>.ts`, picked from `MOTIONS: Record<VfxMotion, Motion>` (the compiler refuses a motion with no entry). Shared helpers are in the motion kit (`motions/kit.ts`: `placeOnGround`, `fadeAway`, `windUp`, `trail`, `makeProjectile`, `flyTo`, `wait`). `VfxPlayer` is down to `play()` and the impacts (~150 lines, from ~570).
+- ⬜ **Impacts the same way:** `vfx/impacts/<name>.ts` and an `IMPACTS` table, ideally together with the new impacts (dome, frost, steam, arcs, implode).
+- ⬜ Ōka Shōten's leap (`Fighter.hop`); today Sakura punches with the normal wind-up lunge.
+- Projectile shapes: `spiral` (Rasengan) and `windShuriken` (Rasenshuriken) are in use; `shard` and `sandHand` wait for 6c/6d.
 
 **Goal:** each of the 6 fusions and the 10 character signature jutsus is recognizable (the Academy Ninja's kunai, shuriken and substitution already have their own) at a glance. Big moves get a build-up, so they feel different from a kunai.
 
@@ -92,7 +97,7 @@ const { gameStore } = await import(url);
 gameStore.getState().addEffect({ jutsuId: "oka_shoten", from: "opponent", damage: 60, counter: false, guarded: false });
 ```
 
-It must import the same `gameStore` URL the app uses (Vite adds `?t=` after an edit); a plain import gives a second store the arena never reads. It's visual only: HP is the server's.
+`from` is `"me"` (you cast at the opponent) or `"opponent"` (they cast at you); any other value counts as the opponent. It must import the same `gameStore` URL the app uses (Vite adds `?t=` after an edit); a plain import gives a second store the arena never reads. It's visual only: HP is the server's.
 
 #### Tiers (what gets a build-up)
 
@@ -173,6 +178,17 @@ A dev-only panel in the battle screen, next to "DEV: SKIP BATTLE", with a button
 3. **6c. Signatures:** the 10 entries above, built from 6b.
 4. **6d. Fusions:** the merge build-up and the 6 looks.
 
+## Characters and jutsus
+
+| Item                                                                                                                                          | Status                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Rock Lee (`lee`): taijutsu only, Leaf Hurricane and Primary Lotus (both `rush`), unlocked by stage `ch1-7` "Springtime of Youth" after Sakura | ✅ Done (PR #20). No sprites yet: placeholder ninja |
+| Close [issue #19](https://github.com/batbold9182/naruto/issues/19) (Add new character): PR #20 didn't say `Closes #19`, so it's still open    | ⬜                                                  |
+| **Jutsu pools:** move kunai, shuriken, substitution (and clone) into `jutsus/basic.ts` so every character gets them; `genin` keeps only stats | ⬜ Planned                                          |
+| Per-character folders, a sign allocator script, data files with a schema                                                                      | ⏸ Only past ~20–30 characters                       |
+
+Adding a character: one file in `shared/src/data/characters/`, one line in its `index.ts`, and a way to unlock them (a story stage with `rewards.unlockCharacter`, or `STARTER_CHARACTER_IDS`). Jutsu `id`s and `effect`s must be plain ASCII (`konoha_senpu`, not `konoha_senpū`): the VFX registry matches them exactly. The romaji is where the macron goes.
+
 ## Arena art
 
 - **Characters:** `idle.png` for Naruto, Sakura, Gaara and Kakashi (split from one sheet with `scripts/split-sprites.py`) and Sasuke. `cast`, `hurt` and `ko` states are still missing, so those fall back to `idle`.
@@ -188,4 +204,5 @@ A dev-only panel in the battle screen, next to "DEV: SKIP BATTLE", with a button
 - **Codex:** a browsable list of jutsus, signs and fusions.
 - **PvP duels:** human against human, using the StoryBattle room shape.
 - **CD:** not needed yet. CI (GitHub Actions) is in place, and `master` only accepts changes through a pull request whose checks pass.
-- **Dependabot:** the ESLint 10 upgrades (`eslint` and `@eslint/js`) are open as separate PRs; merge them together once CI is green.
+- **Dependabot PRs open:** ESLint 10 (`eslint` #9, `@eslint/js` #12; merge together), `eslint-config-prettier` 10 (#11), Vite 8 (#10, a major upgrade: test the dev server and build), GitHub Actions (#7), minor/patch group (#18). Check each one's CI before merging.
+- **Game content stays in the repo** (TypeScript, reviewed and tested in CI). The database is for player data first: progress, unlocks, accounts.

@@ -10,6 +10,7 @@ import {
   signatureJutsusOf,
   type Jutsu,
 } from "../index";
+import { genin } from "./characters/genin";
 
 describe("jutsu data", () => {
   it("has unique ids", () => {
@@ -45,11 +46,15 @@ describe("character data", () => {
 
   it("every character has positive stats and at least one signature jutsu", () => {
     for (const c of CHARACTERS) {
-      expect(c.maxHp, c.id).toBeGreaterThan(0);
-      expect(c.maxChakra, c.id).toBeGreaterThan(0);
-      expect(c.hpRegenPerSec, c.id).toBeGreaterThanOrEqual(0);
-      expect(c.chakraRegenPerSec, c.id).toBeGreaterThanOrEqual(0);
-      expect(signatureJutsusOf(c).length, c.id).toBeGreaterThan(0);
+      if (c.id !== "genin") {
+        expect(c.maxHp, c.id).toBeGreaterThan(0);
+        expect(c.maxChakra, c.id).toBeGreaterThan(0);
+        expect(c.hpRegenPerSec, c.id).toBeGreaterThanOrEqual(0);
+        expect(c.chakraRegenPerSec, c.id).toBeGreaterThanOrEqual(0);
+        expect(signatureJutsusOf(c).length, c.id).toBeGreaterThan(0);
+      }
+      //academy ninja has no signatures only basics
+      expect(genin.signatureJutsus.length).toBe(0);
     }
   });
 

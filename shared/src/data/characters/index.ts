@@ -9,9 +9,10 @@ import { lee } from "./lee";
 import { naruto } from "./naruto";
 import { sakura } from "./sakura";
 import { sasuke } from "./sasuke";
+import { itachi } from "./itachi";
 
 /** Display order of the character select screen. */
-export const CHARACTER_KITS: readonly CharacterKit[] = [genin, naruto, sasuke, kakashi, sakura, gaara, lee];
+export const CHARACTER_KITS: readonly CharacterKit[] = [genin, naruto, sasuke, kakashi, sakura, gaara, lee, itachi];
 
 /** Playable from the very first launch. Everyone else is unlocked by beating them in story mode. */
 export const STARTER_CHARACTER_IDS: readonly string[] = ["genin"];

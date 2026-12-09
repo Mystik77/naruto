@@ -126,5 +126,18 @@ export const chapter1: Chapter = {
       requires: ["ch1-2"],
       rewards: { unlockCharacter: "lee" },
     },
+    {
+      id: "ch1-8",
+      title: "",
+      description: "",
+      opponent: { kind: "character", characterId: "itachi" },
+      ai: { signMs: 400, mistakeChance: 0.02, smartness: 0.9 },
+      dialogue: {
+        before: [],
+        after: [],
+      },
+      requires: ["ch1-7"],
+      rewards: { unlockCharacter: "itachi" },
+    },
   ],
 };

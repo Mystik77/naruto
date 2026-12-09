@@ -128,13 +128,21 @@ export const chapter1: Chapter = {
     },
     {
       id: "ch1-8",
-      title: "",
-      description: "",
+      title: "Uchiha Prodigy",
+      description:
+        "Itachi almost never makes a mistake. Watch his hands and counter his element before he counters yours.",
       opponent: { kind: "character", characterId: "itachi" },
       ai: { signMs: 400, mistakeChance: 0.02, smartness: 0.9 },
       dialogue: {
-        before: [],
-        after: [],
+        before: [
+          { speaker: "Instructor", text: "Itachi Uchiha. A genius who reads every move before it's made." },
+          { speaker: "Itachi", text: "Show me what you've learned. Don't hold back." },
+          { speaker: "Instructor", text: "Fire, water, wind: he knows them all. Stay calm and keep your signs clean." },
+        ],
+        after: [
+          { speaker: "Itachi", text: "You've grown stronger. Never stop training." },
+          { speaker: "Instructor", text: "Few ninja can say they stood their ground against him. Well done." },
+        ],
       },
       requires: ["ch1-7"],
       rewards: { unlockCharacter: "itachi" },

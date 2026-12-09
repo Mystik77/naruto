@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createGameStore } from "../store/gameStore";
 import { clearAssetProbeCache, firstAvailable, isAvailable } from "./assetProbe";
 import { MAX_EFFECTS } from "./effects";
-import { RUSH_GAP, rushOffset } from "./motions/rush";
+import { RUSH_GAP, stopShortX } from "./vfx/geometry";
 import { fxCandidates } from "./sprites";
 import { ELEMENT_COLORS, resolveVfx } from "./vfx/registry";
 
@@ -133,17 +133,17 @@ describe("store effects", () => {
   });
 });
 
-describe("rushOffset", () => {
+describe("rush stop", () => {
   it("runs right and stops RUSH_GAP short of the target", () => {
-    expect(rushOffset(130, 540, 1)).toBe(540 - RUSH_GAP - 130);
+    expect(stopShortX(130, 540, 1, RUSH_GAP) - 130).toBe(540 - RUSH_GAP - 130);
   });
 
   it("runs left for the right-side fighter", () => {
-    expect(rushOffset(540, 130, -1)).toBe(130 + RUSH_GAP - 540);
+    expect(stopShortX(540, 130, -1, RUSH_GAP) - 540).toBe(130 + RUSH_GAP - 540);
   });
 
   it("never runs backwards when already close", () => {
-    expect(rushOffset(500, 540, 1)).toBe(0);
-    expect(rushOffset(160, 130, -1)).toBe(0);
+    expect(stopShortX(500, 540, 1, RUSH_GAP)).toBe(500);
+    expect(stopShortX(160, 130, -1, RUSH_GAP)).toBe(160);
   });
 });

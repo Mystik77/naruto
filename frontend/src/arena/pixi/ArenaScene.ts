@@ -14,7 +14,7 @@ import { Particles } from "./Particles";
 import { SignBubbles, type RowEnd } from "./SignBubbles";
 import { drawBackdrop, drawDummy, drawNinja, paletteFor } from "./placeholders";
 import { loadBackgroundTexture, loadFighterTextures, loadFxTextures, type FighterTextures } from "./textures";
-import { VfxPlayer } from "./VfxPlayer";
+import { VfxPlayer } from "../vfx/VfxPlayer";
 
 export const SCENE_WIDTH = 680;
 export const SCENE_HEIGHT = 280;

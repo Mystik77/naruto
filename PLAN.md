@@ -23,7 +23,7 @@ What's done, what's next, and what's parked. Details of how things work live in 
   - Earth: spinning rock with dust.
   - None: chakra orb.
   - Per-effect entries: kunai, shuriken, clone, substitution, water wall and earth wall.
-- `pixi/VfxPlayer.ts` plays the motions, trails and impacts; `pixi/Particles.ts` is the particle system (capped at 300 particles).
+- `vfx/VfxPlayer.ts` plays the motions, trails and impacts; `pixi/Particles.ts` is the particle system (capped at 300 particles).
 - Optional effect art: `art-private/fx/<effect>.png`, then `art/fx/<effect>.png`, replaces the drawn shapes. It's preloaded during the countdown.
 
 ### 2. Hits land ✅
@@ -61,21 +61,22 @@ When picked up again:
 
 **Progress on 6b (shared motions):**
 
-| Motion      | Status | Used by (registry)                             | Notes                                                                      |
-| ----------- | ------ | ---------------------------------------------- | -------------------------------------------------------------------------- |
-| `rush`      | ✅     | Rasengan, Chidori, Raikiri                     | `motions/rush.ts` (`rushOffset`), `Fighter.dash` / `hold`                  |
-| `volley`    | ✅     | Hōsenka                                        | `motions/volley.ts` (`volleyShots`), 5 shots staggered 70 ms               |
-| `ground`    | ✅     | Sabaku Kyū, Sabaku Sōsō (sand), Tsūga (spikes) | `drawEruption`; `eruption: "sand" \| "spikes"` in the registry             |
-| `wave`      | ✅     | Shock Wave (water color), Mud Flow             | `motions/wave.ts` (`waveStopX`), `drawWave`; grow → roll → collapse        |
-| `shockwave` | ✅     | Ōka Shōten                                     | `motions/shockwave.ts` (`shockwaveStopX`), `drawCracks` grown by redrawing |
-| `vortex`    | ✅     | Firestorm                                      | `motions/vortex.ts` (`vortexStopX`), `drawVortex` travels and spins        |
+| Motion      | Status | Used by (registry)                             | Notes                                                                                         |
+| ----------- | ------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `rush`      | ✅     | Rasengan, Chidori, Raikiri                     | `stopShortX` with `RUSH_GAP`, `Fighter.dash` / `hold`                                         |
+| `volley`    | ✅     | Hōsenka                                        | `volleyShots`, 5 shots staggered 70 ms                                                        |
+| `ground`    | ✅     | Sabaku Kyū, Sabaku Sōsō (sand), Tsūga (spikes) | `drawEruption` rises, then sinks (`fadeAway`); `eruption: "sand" \| "spikes"` in the registry |
+| `wave`      | ✅     | Shock Wave (water color), Mud Flow             | `stopShortX`, `drawWave`; grow → roll → collapse                                              |
+| `shockwave` | ✅     | Ōka Shōten                                     | `stopShortX`, `drawCracks` grown by redrawing                                                 |
+| `vortex`    | ✅     | Firestorm                                      | `stopShortX`, `drawVortex` travels and spins                                                  |
 
-All six motions are done (PRs #14–#16). Travel times are guarded by tests: a motion's `travelMs` must stay under the HP director's `MAX_HOLD_MS`, or HP drops before the hit.
+All six motions are done (PRs #14–#16). The maths is in `vfx/geometry.ts`, the drawings in `vfx/shapes/`. Travel times are guarded by tests: a motion's `travelMs` must stay under the HP director's `MAX_HOLD_MS`, or HP drops before the hit.
 
 **Still open in 6b:**
 
-- ⬜ **Impacts:** `drawDome`, `drawImplode`, `drawFrost`, `drawSteam`, `drawArcs` are drawn in `pixi/impactShapes.ts` but not used. To do: add them to `VfxImpact` and animate them in `VfxPlayer.impact()`.
-- ⬜ **Refactor** ([issue #17](https://github.com/batbold9182/naruto/issues/17)): one `stopShortX` instead of `waveStopX` / `shockwaveStopX` / `vortexStopX`, and shared grow / fade helpers in `VfxPlayer`.
+- ⬜ **Impacts:** `drawDome`, `drawImplode`, `drawFrost`, `drawSteam`, `drawArcs` are drawn in `vfx/shapes/impacts.ts` but not used. To do: add them to `VfxImpact` and animate them in `VfxPlayer.impact()`.
+- ✅ **Refactor** ([issue #17](https://github.com/batbold9182/naruto/issues/17)): one `stopShortX` (default `STOP_GAP`, rush passes `RUSH_GAP`), and `placeOnGround` / `fadeAway` in `VfxPlayer`, used by vortex, shockwave, wave and ground. Also fixed: the opponent's Firestorm flew away from the player.
+- ⬜ **Split `VfxPlayer`** (~570 lines): one file per motion in `vfx/motions/`, picked from a `MOTIONS: Record<VfxMotion, MotionFn>` table (the compiler then refuses a motion with no entry). Same later for impacts (`vfx/impacts/`, `IMPACTS`).
 - ⬜ Ōka Shōten's leap (`Fighter.hop`); today Sakura punches with the normal wind-up lunge.
 - Projectile shapes: `spiral` (Rasengan) and `windShuriken` (Rasenshuriken) are in use; `shard` and `sandHand` wait for 6c/6d.
 
@@ -95,7 +96,7 @@ const { gameStore } = await import(url);
 gameStore.getState().addEffect({ jutsuId: "oka_shoten", from: "opponent", damage: 60, counter: false, guarded: false });
 ```
 
-It must import the same `gameStore` URL the app uses (Vite adds `?t=` after an edit); a plain import gives a second store the arena never reads. It's visual only: HP is the server's.
+`from` is `"me"` (you cast at the opponent) or `"opponent"` (they cast at you); any other value counts as the opponent. It must import the same `gameStore` URL the app uses (Vite adds `?t=` after an edit); a plain import gives a second store the arena never reads. It's visual only: HP is the server's.
 
 #### Tiers (what gets a build-up)
 

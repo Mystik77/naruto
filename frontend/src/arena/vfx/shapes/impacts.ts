@@ -1,8 +1,8 @@
 // Drawn impact shapes for the bigger jutsus. Origin = the impact point (center). These only draw: the
 // impact code in VfxPlayer animates them (scale, alpha, redraws) and adds the particles.
 import { Graphics } from "pixi.js";
-import type { VfxDef } from "../vfx/registry";
-import { SAND, SAND_SHADE } from "./vfxShapes";
+import type { VfxDef } from "../registry";
+import { SAND, SAND_SHADE } from "./shared";
 
 /**
  * An expanding sphere of wind (Rasenshuriken). About 88 across at scale 1: a pale bubble, an inner glow,

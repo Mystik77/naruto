@@ -1,26 +1,15 @@
 // Plays one cast's visuals: motion (projectile, slash, bolt, guard, wall, clone, substitution), trail and
 // impact. Driven entirely by a VfxDef from the registry; the scene decides what a hit does to HP.
 import { type Container, Sprite, Graphics, type Texture } from "pixi.js";
-import { easeInQuad, easeOutCubic, linear, type Tweens } from "../tween";
-import { rushOffset } from "../motions/rush";
-import type { VfxDef, VfxTrail } from "../vfx/registry";
-import type { Fighter } from "./Fighter";
-import type { EmitOptions, Particles } from "./Particles";
-import { drawCracks, drawEruption, drawLog, drawShape, drawVortex, drawWall, drawWave } from "./vfxShapes";
-import { volleyShots, VOLLEY_COUNT } from "../motions/volley";
-import { waveStopX } from "../motions/wave";
-import { shockwaveStopX } from "../motions/shockwave";
-import { vortexStopX } from "../motions/vortex";
-
-export interface VfxContext {
-  layer: Container;
-  tweens: Tweens;
-  particles: Particles;
-  /** Screen shake (scene px, ms). */
-  shake: (px: number, durationMs: number) => void;
-  /** Full-scene color flash. */
-  flash: (color: number) => void;
-}
+import type { Fighter } from "../pixi/Fighter";
+import type { EmitOptions } from "../pixi/Particles";
+import { easeInQuad, easeOutCubic, linear } from "../tween";
+import type { Point, VfxContext } from "./context";
+import { stopShortX, volleyShots, VOLLEY_COUNT, RUSH_GAP } from "./geometry";
+import type { VfxDef, VfxTrail } from "./registry";
+import { drawCracks, drawEruption, drawLog, drawVortex, drawWall, drawWave } from "./shapes/ground";
+import { drawShape } from "./shapes/projectiles";
+import { SAND, SAND_SHADE } from "./shapes/shared";
 
 /** On-screen height of a PNG projectile. */
 const FX_ART_HEIGHT = 36;
@@ -31,11 +20,6 @@ const WINDUP_MS = 120;
 const RUSH_CHARGE_MS = 160;
 /** Rush: the run back home after contact. */
 const RUSH_RETURN_MS = 380;
-/** Ground: grains thrown up by Gaara's sand (same colors as the drawn sand). */
-const SAND_DEBRIS = 0xd9b77a;
-const SAND_DEBRIS_SHADE = 0xa8844e;
-
-type Point = { x: number; y: number };
 
 export class VfxPlayer {
   private textures = new Map<string, Texture>();
@@ -97,94 +81,95 @@ export class VfxPlayer {
 
   // ---- motions ----
 
+  /**
+   * Put a ground shape (origin = bottom center) at `x` on `floorOf`'s floor, mirrored to face the
+   * caster's way, on the effects layer.
+   */
+  private placeOnGround(g: Graphics, x: number, floorOf: Fighter, facing: 1 | -1 = 1): void {
+    g.position.set(x, floorOf.groundY);
+    g.scale.x = facing;
+    this.ctx.layer.addChild(g);
+  }
+
+  /**
+   * Fade `g` out over `ms` without making `play` wait, then destroy it. `shrink` also sinks it into the
+   * ground (`scale.y` → 0) as it fades.
+   */
+  private fadeAway(g: Graphics, { ms = 120, shrink = false } = {}): void {
+    void this.ctx.tweens
+      .add(ms, (v) => {
+        g.alpha = 1 - v;
+        if (shrink) g.scale.y = 1 - v;
+      })
+      .then(() => g.destroy());
+  }
+
+  /** A fire vortex grows out of the ground at the caster's hand and travels to the target (Firestorm). */
   private async vortex(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
     const start = caster.handPoint().x;
-    const finish = vortexStopX(start, target.x, caster.facing);
+    const finish = stopShortX(start, target.x, caster.facing);
     const vortex = drawVortex(vfx);
-    const distance = Math.abs(finish - start);
-    vortex.position.set(start, target.groundY);
-    vortex.scale.x = caster.facing;
-    vortex.scale.y = 0;
-
-    this.ctx.layer.addChild(vortex);
+    this.placeOnGround(vortex, start, target, caster.facing);
+    vortex.scale.y = 0; // grows in during the travel
 
     await this.ctx.tweens.add(vfx.travelMs, (v) => {
-      vortex.x = start + distance * v;
+      vortex.x = start + (finish - start) * v;
       vortex.scale.y = v;
-      drawVortex(vfx, 3 * v, vortex);
+      drawVortex(vfx, 3 * v, vortex); // spin: redraw the swirl bands further along
     });
 
-    void this.ctx.tweens
-      .add(120, (v) => {
-        vortex.alpha = 1 - v;
-      })
-      .then(() => vortex.destroy());
+    this.fadeAway(vortex);
   }
 
+  /** Cracks run along the ground from the caster's hand to the target (Ōka Shōten). */
   private async shockwave(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
     const start = caster.handPoint().x;
-    const finish = shockwaveStopX(start, target.x, caster.facing);
+    const length = Math.abs(stopShortX(start, target.x, caster.facing) - start);
     const cracks = drawCracks(vfx, 0);
-    const distance = Math.abs(finish - start);
-    cracks.position.set(start, target.groundY);
-    cracks.scale.x = caster.facing;
-
-    this.ctx.layer.addChild(cracks);
+    this.placeOnGround(cracks, start, target, caster.facing);
 
     await this.ctx.tweens.add(vfx.travelMs, (v) => {
-      drawCracks(vfx, distance * v, cracks); // same Graphics every frame
+      drawCracks(vfx, length * v, cracks); // same Graphics every frame
     });
 
-    void this.ctx.tweens
-      .add(120, (v) => {
-        cracks.alpha = 1 - v;
-      })
-      .then(() => cracks.destroy());
+    this.fadeAway(cracks);
   }
 
+  /** A wave rises at the caster's hand, rolls to the target and collapses (Shock Wave, Mud Flow). */
   private async wave(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
+    const start = caster.handPoint().x;
+    const finish = stopShortX(start, target.x, caster.facing);
     const wave = drawWave(vfx);
-    const startFlow = caster.handPoint();
-    const endFlow = waveStopX(startFlow.x, target.x, caster.facing);
-    wave.position.set(startFlow.x, target.groundY);
-    wave.scale.x = caster.facing;
+    this.placeOnGround(wave, start, target, caster.facing);
     wave.scale.y = 0;
-    this.ctx.layer.addChild(wave);
 
     await this.ctx.tweens.add(120, (v) => {
       wave.scale.y = v;
     });
 
     await this.ctx.tweens.add(vfx.travelMs, (v) => {
-      wave.x = startFlow.x + (endFlow - startFlow.x) * v;
+      wave.x = start + (finish - start) * v;
     });
 
-    void this.ctx.tweens
-      .add(120, (v) => {
-        wave.scale.y = 1 - v;
-        wave.alpha = 1 - v;
-      })
-      .then(() => wave.destroy());
+    this.fadeAway(wave, { shrink: true });
   }
 
   /**
    * Something erupts from the ground under the target (Gaara's sand, Tsūga's spikes). Resolves at the
    * peak so `play` applies the hit right then; the shape sinks away afterwards on its own.
    */
-
   private async ground(vfx: VfxDef, target: Fighter): Promise<void> {
     const eruption = drawEruption(vfx, vfx.eruption);
     const x = target.x;
-    eruption.position.set(x, target.groundY);
+    this.placeOnGround(eruption, x, target);
     eruption.scale.y = 0;
-    this.ctx.layer.addChild(eruption);
     const debris: EmitOptions =
       vfx.eruption === "sand"
         ? {
             x,
             y: target.groundY,
             count: 14,
-            color: [SAND_DEBRIS, SAND_DEBRIS_SHADE],
+            color: [SAND, SAND_SHADE],
             speed: [40, 120],
             angle: [-2.6, -0.5],
             life: [300, 600],
@@ -207,13 +192,8 @@ export class VfxPlayer {
     // Rise out of the ground; returning after this is the moment of the hit.
     await this.ctx.tweens.add(200, (v) => (eruption.scale.y = v), easeOutCubic);
 
-    // Sink away without making `play` wait; destroy only once the sink has finished.
-    void this.ctx.tweens
-      .add(300, (v) => {
-        eruption.scale.y = 1 - v;
-        eruption.alpha = 1 - v;
-      })
-      .then(() => eruption.destroy());
+    // Sink away without making `play` wait.
+    this.fadeAway(eruption, { ms: 300, shrink: true });
   }
 
   /** Fly one shape from `from` to `to`; resolves when it lands. */
@@ -251,8 +231,8 @@ export class VfxPlayer {
    */
   private async rush(vfx: VfxDef, caster: Fighter, target: Fighter): Promise<void> {
     const release = caster.hold(this.makeProjectile(vfx, caster.facing));
+    const offset = stopShortX(caster.x, target.x, caster.facing, RUSH_GAP) - caster.x;
     await this.ctx.tweens.add(RUSH_CHARGE_MS, () => {}); // let it form before running
-    const offset = rushOffset(caster.x, target.x, caster.facing);
     await caster.dash(offset, vfx.travelMs, easeInQuad, () => {
       const hand = caster.handPoint();
       this.trail(vfx, hand.x, hand.y);

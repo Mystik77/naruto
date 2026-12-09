@@ -12,7 +12,7 @@ export const itachi = defineCharacter(
   },
   [
     {
-      id: "gokayu",
+      id: "gokakyu",
       name: "Fire Release: Great Fireball Technique",
       romaji: "Katon: Gokakyu no Jutsu",
       element: "fire",
